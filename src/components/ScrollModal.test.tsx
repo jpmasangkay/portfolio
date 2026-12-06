@@ -65,4 +65,39 @@ describe("ScrollModal", () => {
     expect(onChangeLightbox).toHaveBeenCalledWith(null);
     expect(onCloseModal).not.toHaveBeenCalled();
   });
+
+  it("does not double-dismiss parent ScrollModal when nested ImageLightbox backdrop is clicked in browsers without closedBy", () => {
+    HTMLDialogElement.prototype.showModal = vi.fn(function (this: HTMLDialogElement) {
+      this.setAttribute("open", "");
+    });
+    HTMLDialogElement.prototype.close = vi.fn(function (this: HTMLDialogElement) {
+      this.removeAttribute("open");
+      this.dispatchEvent(new Event("close"));
+    });
+
+    const onCloseModal = vi.fn();
+    const onChangeLightbox = vi.fn();
+
+    const { container } = render(
+      <ScrollModal open={true} onClose={onCloseModal} title="The Gallery" emoji="🎨">
+        <ImageLightbox
+          items={[{ src: "/poster.webp", alt: "Poster", title: "Tour Poster" }]}
+          activeIndex={0}
+          onChangeIndex={onChangeLightbox}
+        />
+      </ScrollModal>
+    );
+
+    const lightbox = container.querySelector("dialog[data-lightbox='true']") as HTMLDialogElement;
+    lightbox.getBoundingClientRect = () =>
+      ({ left: 100, right: 500, top: 100, bottom: 500, width: 400, height: 400 }) as DOMRect;
+
+    const downEvt = new MouseEvent("pointerdown", { bubbles: true, clientX: 10, clientY: 10 });
+    const upEvt = new MouseEvent("pointerup", { bubbles: true, clientX: 10, clientY: 10 });
+    lightbox.dispatchEvent(downEvt);
+    lightbox.dispatchEvent(upEvt);
+
+    expect(onChangeLightbox).toHaveBeenCalledWith(null);
+    expect(onCloseModal).not.toHaveBeenCalled();
+  });
 });

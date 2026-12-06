@@ -4,9 +4,15 @@ interface MediaThumbnailProps {
   src: string;
   alt: string;
   aspectHint?: string;
+  fit?: "contain" | "cover";
 }
 
-const MediaThumbnail = ({ src, alt, aspectHint = "16 / 10" }: MediaThumbnailProps) => {
+const MediaThumbnail = ({
+  src,
+  alt,
+  aspectHint = "16 / 10",
+  fit = "contain",
+}: MediaThumbnailProps) => {
   const [status, setStatus] = useState<"loading" | "loaded" | "error">("loading");
 
   return (
@@ -16,10 +22,12 @@ const MediaThumbnail = ({ src, alt, aspectHint = "16 / 10" }: MediaThumbnailProp
       style={{
         position: "relative",
         width: "100%",
-        minHeight: status === "loaded" ? undefined : 140,
-        aspectRatio: status === "loaded" ? undefined : aspectHint,
+        aspectRatio: aspectHint,
         background: "hsl(252, 20%, 9%)",
         overflow: "hidden",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
       }}
     >
       {status === "loading" && (
@@ -32,13 +40,12 @@ const MediaThumbnail = ({ src, alt, aspectHint = "16 / 10" }: MediaThumbnailProp
             background:
               "linear-gradient(110deg, hsl(252, 18%, 11%) 25%, hsl(250, 16%, 16%) 45%, hsl(252, 18%, 11%) 65%)",
             backgroundSize: "200% 100%",
-            animation: "mediaThumbPulse 1.4s ease-in-out infinite",
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
             fontFamily: "'JetBrains Mono', monospace",
-            fontSize: 11,
-            color: "hsl(250, 10%, 55%)",
+            fontSize: 12,
+            color: "hsl(250, 14%, 74%)",
           }}
         >
           Loading preview...
@@ -50,13 +57,18 @@ const MediaThumbnail = ({ src, alt, aspectHint = "16 / 10" }: MediaThumbnailProp
           role="img"
           aria-label={alt}
           style={{
-            padding: "28px 14px",
+            padding: "24px 14px",
             textAlign: "center",
             background: "hsl(252, 18%, 11%)",
-            border: "1px dashed hsl(250, 15%, 26%)",
-            color: "hsl(250, 12%, 66%)",
+            border: "1px dashed hsl(250, 15%, 30%)",
+            color: "hsl(250, 14%, 76%)",
             fontFamily: "'JetBrains Mono', monospace",
-            fontSize: 11.5,
+            fontSize: 12,
+            width: "100%",
+            height: "100%",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
           }}
         >
           Preview unavailable · {alt}
@@ -66,11 +78,13 @@ const MediaThumbnail = ({ src, alt, aspectHint = "16 / 10" }: MediaThumbnailProp
           src={src}
           alt={alt}
           loading="lazy"
+          decoding="async"
           onLoad={() => setStatus("loaded")}
           onError={() => setStatus("error")}
           style={{
             width: "100%",
-            height: "auto",
+            height: "100%",
+            objectFit: fit,
             display: "block",
             opacity: status === "loaded" ? 1 : 0.85,
             transition: "opacity 0.2s ease, transform 0.2s ease",

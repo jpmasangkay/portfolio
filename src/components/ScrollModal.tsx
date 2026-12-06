@@ -92,13 +92,20 @@ const ScrollModal = ({ open, onClose, title, emoji, children }: ScrollModalProps
     };
 
     const onPointerDown = (e: PointerEvent) => {
-      if (!("closedBy" in HTMLDialogElement.prototype)) {
+      if (
+        !("closedBy" in HTMLDialogElement.prototype) &&
+        e.target === dialog &&
+        !document.querySelector("dialog[data-lightbox='true'][open]")
+      ) {
         pressedOutside = isOutside(e);
+      } else {
+        pressedOutside = false;
       }
     };
     const onPointerUp = (e: PointerEvent) => {
       if (
         !("closedBy" in HTMLDialogElement.prototype) &&
+        e.target === dialog &&
         pressedOutside &&
         isOutside(e) &&
         !document.querySelector("dialog[data-lightbox='true'][open]")
@@ -185,8 +192,8 @@ const ScrollModal = ({ open, onClose, title, emoji, children }: ScrollModalProps
           id={titleId}
           style={{
             fontFamily: "'Press Start 2P', cursive",
-            fontSize: "clamp(10px, 2.2vw, 13px)",
-            color: "hsl(38, 85%, 58%)",
+            fontSize: "clamp(11px, 2.2vw, 13px)",
+            color: "hsl(38, 88%, 60%)",
             lineHeight: 1.5,
             display: "flex",
             alignItems: "center",
@@ -202,19 +209,21 @@ const ScrollModal = ({ open, onClose, title, emoji, children }: ScrollModalProps
           aria-label={`Close ${title}`}
           onClick={onClose}
           style={{
-            fontFamily: "'Press Start 2P', cursive",
-            fontSize: "10px",
-            color: "hsl(40, 25%, 82%)",
+            fontFamily: "'JetBrains Mono', monospace",
+            fontSize: 15,
+            fontWeight: 700,
+            color: "hsl(40, 25%, 90%)",
             background: "hsl(252, 18%, 16%)",
-            border: "1px solid hsl(250, 15%, 30%)",
-            width: 36,
-            height: 36,
+            border: "1px solid hsl(250, 16%, 34%)",
+            minWidth: 44,
+            minHeight: 44,
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
             cursor: "pointer",
             flexShrink: 0,
-            transition: "border-color 0.15s ease, color 0.15s ease",
+            borderRadius: 2,
+            transition: "border-color 0.15s ease, color 0.15s ease, background 0.15s ease",
           }}
         >
           ✕
@@ -225,10 +234,13 @@ const ScrollModal = ({ open, onClose, title, emoji, children }: ScrollModalProps
       <div
         className="scroll-modal-content"
         style={{
-          padding: "18px 20px",
+          padding: "20px 22px",
           overflowY: "auto",
           flex: 1,
           overscrollBehavior: "contain",
+          fontFamily: "'IBM Plex Sans', system-ui, sans-serif",
+          userSelect: "text",
+          WebkitUserSelect: "text",
         }}
       >
         {children}

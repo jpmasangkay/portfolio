@@ -82,11 +82,13 @@ function saveStringSet(key: string, values: ReadonlySet<string>): void {
   }
 }
 
-function loadBooleanFlag(key: string): boolean {
+function loadBooleanFlag(key: string, defaultValue = false): boolean {
   try {
-    return localStorage.getItem(key) === "1";
+    const val = localStorage.getItem(key);
+    if (val === null) return defaultValue;
+    return val === "1";
   } catch {
-    return false;
+    return defaultValue;
   }
 }
 
@@ -165,7 +167,9 @@ const Index = () => {
   );
   const [greetedByRowan, setGreetedByRowan] = useState<boolean>(() => loadBooleanFlag(GREETED_STORAGE_KEY));
   const [cloakEquipped, setCloakEquipped] = useState<boolean>(() => loadBooleanFlag(CLOAK_STORAGE_KEY));
-  const [nightPinned, setNightPinned] = useState<boolean>(() => loadBooleanFlag(NIGHT_PIN_STORAGE_KEY));
+  const [nightPinned, setNightPinned] = useState<boolean>(() =>
+    loadBooleanFlag(NIGHT_PIN_STORAGE_KEY, true)
+  );
   const [lowGraphics, setLowGraphics] = useState<boolean>(() => loadLowGraphicsFlag());
   const [timeInfo, setTimeInfo] = useState<{ label: string; emoji: string; raining: boolean }>({
     label: "Midnight",
@@ -175,6 +179,7 @@ const Index = () => {
   const [discoveryToast, setDiscoveryToast] = useState<string | null>(null);
   const [playerPos, setPlayerPos] = useState<{ x: number; z: number }>({ x: 0, z: 8.0 });
   const [quickView, setQuickView] = useState<boolean>(() => loadInitialQuickView());
+  const [webglFallbackNotice, setWebglFallbackNotice] = useState<string | null>(null);
   const [audioMuted, setAudioMutedState] = useState<boolean>(() => isAudioMuted());
   const zoneTimerRef = useRef<number | null>(null);
   const toastTimerRef = useRef<number | null>(null);
@@ -355,6 +360,34 @@ const Index = () => {
     }, 320);
   }, []);
 
+  const handleWebGLError = useCallback(
+    (reason: string) => {
+      dismissBootSplash();
+      setActiveModal(null);
+      setActiveVillager(null);
+      setQuestLogOpen(false);
+      setWebglFallbackNotice(
+        `3D realm graphics are unavailable on this browser (${reason}). Showing Resume View so you can explore the full portfolio.`
+      );
+      setQuickView(true);
+    },
+    [dismissBootSplash]
+  );
+
+  const handleVillagerNext = useCallback(() => {
+    setVillagerLineIndex((i) => {
+      if (!activeVillager || i + 1 >= activeVillager.lines.length) {
+        setActiveVillager(null);
+        return 0;
+      }
+      return i + 1;
+    });
+  }, [activeVillager]);
+
+  const handleVillagerClose = useCallback(() => {
+    setActiveVillager(null);
+  }, []);
+
   useEffect(() => {
     syncQuickViewUrl(quickView);
     if (quickView) {
@@ -362,39 +395,72 @@ const Index = () => {
     }
   }, [quickView, dismissBootSplash]);
 
+  // Global keyboard shortcut: Shift+R toggles Resume / Quick View cleanly when not typing in an input
+  useEffect(() => {
+    const onShortcut = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (
+        e.target instanceof HTMLElement &&
+        (["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName) || e.target.isContentEditable)
+      ) {
+        return;
+      }
+      if (e.shiftKey && e.key.toLowerCase() === "r") {
+        e.preventDefault();
+        dismissBootSplash();
+        setActiveModal(null);
+        setActiveVillager(null);
+        setQuestLogOpen(false);
+        setQuickView((prev) => !prev);
+      }
+    };
+    window.addEventListener("keydown", onShortcut);
+    return () => window.removeEventListener("keydown", onShortcut);
+  }, [dismissBootSplash]);
+
   const anyModalOpen = activeModal !== null || activeVillager !== null || questLogOpen;
   const currentStdModal =
     activeModal && activeModal !== "wizard" ? modalConfig[activeModal] : null;
 
   return (
-    <div style={{ width: "100vw", height: "100dvh", overflow: "hidden", background: "#0a0812" }}>
+    <div
+      className="app-shell"
+      style={{ width: "100vw", height: "100dvh", overflow: "hidden", background: "#0a0812" }}
+    >
       {/* Background Music */}
-      <BgMusic />
+      <BgMusic inQuickView={quickView} />
 
       {/* 3D World (deferred lazy chunk; title card stays visible until first frame renders) */}
-      <Suspense fallback={null}>
-        <TownWorld
-          onInteract={handleInteract}
-          onNearBuilding={handleNearBuilding}
-          onTalkVillager={handleTalkVillager}
-          onNearVillager={handleNearVillager}
-          onNearSecret={setNearSecret}
-          onCollectSecret={handleCollectSecret}
-          onZoneChange={handleZoneChange}
-          onPlayerPosChange={setPlayerPos}
-          onInteriorChange={handleInteriorChange}
-          onNearInteriorAction={setNearInteriorAction}
-          onTimeInfoChange={setTimeInfo}
-          onFirstFrame={dismissBootSplash}
-          foundSecrets={foundSecrets}
-          cloakEquipped={cloakEquipped}
-          nightPinned={nightPinned}
-          lowGraphics={lowGraphics}
-          exitInteriorSignal={exitInteriorSignal}
-          modalOpen={anyModalOpen}
-          paused={quickView}
-        />
-      </Suspense>
+      <main
+        aria-label="Shealtiel's Realm interactive 3D voxel portfolio"
+        aria-hidden={quickView}
+        style={{ width: "100%", height: "100%" }}
+      >
+        <Suspense fallback={null}>
+          <TownWorld
+            onInteract={handleInteract}
+            onNearBuilding={handleNearBuilding}
+            onTalkVillager={handleTalkVillager}
+            onNearVillager={handleNearVillager}
+            onNearSecret={setNearSecret}
+            onCollectSecret={handleCollectSecret}
+            onZoneChange={handleZoneChange}
+            onPlayerPosChange={setPlayerPos}
+            onInteriorChange={handleInteriorChange}
+            onNearInteriorAction={setNearInteriorAction}
+            onTimeInfoChange={setTimeInfo}
+            onFirstFrame={dismissBootSplash}
+            onWebGLError={handleWebGLError}
+            foundSecrets={foundSecrets}
+            cloakEquipped={cloakEquipped}
+            nightPinned={nightPinned}
+            lowGraphics={lowGraphics}
+            exitInteriorSignal={exitInteriorSignal}
+            modalOpen={anyModalOpen}
+            paused={quickView}
+          />
+        </Suspense>
+      </main>
 
       {/* HUD Overlay */}
       {!quickView && (
@@ -443,14 +509,8 @@ const Index = () => {
         <VillagerDialogueBox
           villager={activeVillager}
           lineIndex={villagerLineIndex}
-          onNext={() => {
-            if (villagerLineIndex + 1 >= activeVillager.lines.length) {
-              setActiveVillager(null);
-            } else {
-              setVillagerLineIndex((i) => i + 1);
-            }
-          }}
-          onClose={() => setActiveVillager(null)}
+          onNext={handleVillagerNext}
+          onClose={handleVillagerClose}
         />
       )}
 
@@ -476,7 +536,11 @@ const Index = () => {
             </div>
           }
         >
-          <QuickViewPortfolio onBackToWorld={() => setQuickView(false)} />
+          <QuickViewPortfolio
+            onBackToWorld={() => setQuickView(false)}
+            fallbackNotice={webglFallbackNotice}
+            hideBackToWorld={Boolean(webglFallbackNotice)}
+          />
         </Suspense>
       )}
 

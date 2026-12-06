@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   certificates,
   education,
@@ -9,38 +9,32 @@ import {
   skills,
 } from "@/data/portfolio-data";
 import { forgeWorks, galleryMagazines, galleryPosters } from "@/data/media-works";
+import { copyTextToClipboard } from "@/lib/clipboard";
 import ImageLightbox, { type LightboxImage } from "@/components/ImageLightbox";
 import MediaThumbnail from "@/components/MediaThumbnail";
 
 interface QuickViewPortfolioProps {
   onBackToWorld: () => void;
+  fallbackNotice?: string | null;
+  hideBackToWorld?: boolean;
 }
 
-const sectionCardStyle: React.CSSProperties = {
-  background: "hsl(252, 18%, 11%)",
-  border: "1px solid hsl(250, 15%, 22%)",
-  padding: "20px",
-  scrollMarginTop: 118,
+const sectionBlockStyle: React.CSSProperties = {
+  paddingTop: 28,
+  borderTop: "1px solid hsl(250, 16%, 20%)",
+  scrollMarginTop: 72,
 };
 
-function legacyClipboardCopy(text: string): boolean {
-  try {
-    const field = Object.assign(document.createElement("textarea"), { value: text });
-    field.setAttribute("readonly", "");
-    field.style.cssText = "position:fixed;inset-block-start:0;opacity:0";
-    document.body.append(field);
-    field.select();
-    try {
-      return document.execCommand("copy");
-    } finally {
-      field.remove();
-    }
-  } catch {
-    return false;
-  }
-}
+const firstSectionStyle: React.CSSProperties = {
+  paddingTop: 4,
+  scrollMarginTop: 72,
+};
 
-const QuickViewPortfolio = ({ onBackToWorld }: QuickViewPortfolioProps) => {
+const QuickViewPortfolio = ({
+  onBackToWorld,
+  fallbackNotice = null,
+  hideBackToWorld = false,
+}: QuickViewPortfolioProps) => {
   const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
   const [selectedTag, setSelectedTag] = useState<string>("All");
   const [searchQuery, setSearchQuery] = useState<string>("");
@@ -49,6 +43,14 @@ const QuickViewPortfolio = ({ onBackToWorld }: QuickViewPortfolioProps) => {
   const copyTimerRef = useRef<number | null>(null);
   const lastAnnouncedRef = useRef<string>("");
   const resumeHref = `${import.meta.env.BASE_URL}${personalInfo.resumePdf}`;
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
 
   const projectPreviewItems = useMemo(
     () =>
@@ -112,18 +114,7 @@ const QuickViewPortfolio = ({ onBackToWorld }: QuickViewPortfolioProps) => {
       window.clearTimeout(copyTimerRef.current);
     }
 
-    let ok = false;
-    try {
-      if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
-        await navigator.clipboard.writeText(personalInfo.email);
-        ok = true;
-      } else {
-        ok = legacyClipboardCopy(personalInfo.email);
-      }
-    } catch {
-      ok = legacyClipboardCopy(personalInfo.email);
-    }
-
+    const ok = await copyTextToClipboard(personalInfo.email);
     let message = ok ? "Copied" : "Copy failed";
     if (message === lastAnnouncedRef.current) {
       message += "\u00A0";
@@ -136,7 +127,7 @@ const QuickViewPortfolio = ({ onBackToWorld }: QuickViewPortfolioProps) => {
     copyTimerRef.current = window.setTimeout(() => {
       setCopyState("idle");
       setCopyAnnouncement("");
-    }, 2000);
+    }, 2200);
   };
 
   const handlePrintResume = () => {
@@ -154,8 +145,8 @@ const QuickViewPortfolio = ({ onBackToWorld }: QuickViewPortfolioProps) => {
         zIndex: 40,
         overflowY: "auto",
         background: "hsl(255, 20%, 7%)",
-        color: "hsl(40, 25%, 88%)",
-        fontFamily: "'Space Grotesk', sans-serif",
+        color: "hsl(40, 25%, 90%)",
+        fontFamily: "'IBM Plex Sans', system-ui, sans-serif",
         userSelect: "text",
         WebkitUserSelect: "text",
       }}
@@ -164,16 +155,12 @@ const QuickViewPortfolio = ({ onBackToWorld }: QuickViewPortfolioProps) => {
         Skip to main content
       </a>
 
-      {/* Top sticky bar */}
+      {/* Identity & Primary Actions Header (normal scroll flow — never eats mobile screen height) */}
       <header
-        className="qv-sticky-header"
+        className="qv-top-header"
         style={{
-          position: "sticky",
-          top: 0,
-          zIndex: 10,
-          background: "hsla(255, 20%, 8%, 0.94)",
-          backdropFilter: "blur(6px)",
-          borderBottom: "1px solid hsl(250, 15%, 20%)",
+          background: "hsl(255, 22%, 8%)",
+          borderBottom: "1px solid hsl(250, 16%, 20%)",
         }}
       >
         <div
@@ -181,45 +168,48 @@ const QuickViewPortfolio = ({ onBackToWorld }: QuickViewPortfolioProps) => {
           style={{
             maxWidth: 1020,
             margin: "0 auto",
-            padding: "12px 16px",
+            padding: "18px 16px 14px",
             display: "flex",
             flexWrap: "wrap",
             alignItems: "center",
             justifyContent: "space-between",
-            gap: 12,
+            gap: 14,
           }}
         >
           <div>
             <p
               style={{
                 fontFamily: "'Press Start 2P', cursive",
-                fontSize: "10px",
-                color: "hsl(38, 85%, 55%)",
-                marginBottom: 4,
+                fontSize: "clamp(12px, 2vw, 14px)",
+                color: "hsl(38, 88%, 62%)",
+                marginBottom: 6,
+                lineHeight: 1.5,
               }}
             >
               {personalInfo.name}
             </p>
-            <p style={{ fontSize: 13, color: "hsl(250, 10%, 65%)" }}>
-              Computer Science Student &amp; Web Developer · {personalInfo.location}
+            <p style={{ fontSize: 14, color: "hsl(250, 14%, 76%)", margin: 0 }}>
+              Computer Science Student &amp; Full-Stack Web Developer · {personalInfo.location}
             </p>
           </div>
           <div className="qv-no-print" style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
             <a
               href={resumeHref}
               download={personalInfo.resumePdf}
-              className="qv-action-btn"
+              className="qv-primary-btn"
               style={{
                 display: "inline-flex",
                 alignItems: "center",
-                fontFamily: "'JetBrains Mono', monospace",
-                fontSize: "12px",
-                color: "hsl(150, 55%, 62%)",
-                background: "hsl(252, 18%, 13%)",
-                border: "1px solid hsla(150, 45%, 42%, 0.55)",
-                padding: "9px 12px",
+                fontFamily: "'IBM Plex Sans', sans-serif",
+                fontSize: 13.5,
+                fontWeight: 700,
+                color: "hsl(255, 20%, 8%)",
+                background: "hsl(38, 85%, 55%)",
+                border: "1px solid hsl(38, 92%, 68%)",
+                padding: "10px 16px",
                 textDecoration: "none",
-                minHeight: 40,
+                minHeight: 44,
+                borderRadius: 2,
               }}
             >
               ⬇ Download Resume (PDF)
@@ -230,48 +220,70 @@ const QuickViewPortfolio = ({ onBackToWorld }: QuickViewPortfolioProps) => {
               className="qv-action-btn"
               style={{
                 fontFamily: "'JetBrains Mono', monospace",
-                fontSize: "12px",
-                color: "hsl(40, 25%, 88%)",
-                background: "hsl(252, 18%, 13%)",
-                border: "1px solid hsl(250, 15%, 26%)",
-                padding: "9px 12px",
+                fontSize: 12.5,
+                fontWeight: 600,
+                color: "hsl(40, 25%, 90%)",
+                background: "hsl(252, 18%, 14%)",
+                border: "1px solid hsl(250, 16%, 30%)",
+                padding: "10px 14px",
                 cursor: "pointer",
-                minHeight: 40,
+                minHeight: 44,
+                borderRadius: 2,
               }}
             >
               🖨️ Print / Save PDF
             </button>
-            <button
-              type="button"
-              onClick={onBackToWorld}
-              className="qv-primary-btn"
-              style={{
-                fontFamily: "'Press Start 2P', cursive",
-                fontSize: "9px",
-                color: "hsl(255, 20%, 8%)",
-                background: "hsl(38, 85%, 55%)",
-                border: "1px solid hsl(38, 90%, 65%)",
-                padding: "10px 14px",
-                cursor: "pointer",
-                minHeight: 40,
-              }}
-            >
-              🎮 Back to 3D Realm
-            </button>
+            {!hideBackToWorld && (
+              <button
+                type="button"
+                onClick={onBackToWorld}
+                className="qv-action-btn"
+                style={{
+                  fontFamily: "'JetBrains Mono', monospace",
+                  fontSize: 12.5,
+                  fontWeight: 600,
+                  color: "hsl(150, 62%, 70%)",
+                  background: "hsla(150, 35%, 14%, 0.45)",
+                  border: "1px solid hsla(150, 48%, 45%, 0.65)",
+                  padding: "10px 14px",
+                  cursor: "pointer",
+                  minHeight: 44,
+                  borderRadius: 2,
+                }}
+              >
+                🎮 Back to 3D Realm
+              </button>
+            )}
           </div>
         </div>
+      </header>
 
-        <nav
-          aria-label="Portfolio sections"
-          className="qv-no-print"
+      {/* Slim Single-Row Sticky Section Navigation (~52px tall on both desktop & mobile!) */}
+      <nav
+        aria-label="Portfolio sections"
+        className="qv-sticky-nav qv-no-print"
+        style={{
+          position: "sticky",
+          top: 0,
+          zIndex: 12,
+          background: "hsla(255, 22%, 8%, 0.94)",
+          WebkitBackdropFilter: "blur(6px)",
+          backdropFilter: "blur(6px)",
+          borderBottom: "1px solid hsl(250, 16%, 22%)",
+        }}
+      >
+        <div
+          className="qv-nav-strip"
           style={{
             maxWidth: 1020,
             margin: "0 auto",
-            padding: "0 16px 10px",
+            padding: "8px 16px",
             display: "flex",
-            flexWrap: "wrap",
-            gap: 10,
-            fontSize: 13,
+            alignItems: "center",
+            gap: 8,
+            overflowX: "auto",
+            WebkitOverflowScrolling: "touch",
+            fontSize: 13.5,
           }}
         >
           {[
@@ -288,30 +300,54 @@ const QuickViewPortfolio = ({ onBackToWorld }: QuickViewPortfolioProps) => {
               href={href}
               className="qv-nav-link"
               style={{
-                color: "hsl(40, 20%, 78%)",
+                color: "hsl(40, 22%, 86%)",
                 textDecoration: "none",
-                padding: "4px 9px",
-                border: "1px solid hsl(250, 15%, 22%)",
-                background: "hsl(252, 18%, 12%)",
+                padding: "7px 12px",
+                minHeight: 36,
+                display: "inline-flex",
+                alignItems: "center",
+                whiteSpace: "nowrap",
+                flexShrink: 0,
+                border: "1px solid hsl(250, 16%, 26%)",
+                background: "hsl(252, 18%, 13%)",
+                borderRadius: 2,
               }}
             >
               {label}
             </a>
           ))}
-        </nav>
-      </header>
+        </div>
+      </nav>
 
       <main
         style={{
           maxWidth: 1020,
           margin: "0 auto",
-          padding: "24px 16px 48px",
+          padding: "24px 16px 76px",
           display: "grid",
-          gap: 20,
+          gap: 32,
         }}
       >
+        {fallbackNotice && (
+          <div
+            role="status"
+            className="qv-no-print"
+            style={{
+              padding: "12px 16px",
+              background: "hsla(38, 45%, 16%, 0.55)",
+              border: "1px solid hsl(38, 85%, 55%)",
+              color: "hsl(40, 28%, 94%)",
+              fontSize: 13.5,
+              lineHeight: 1.55,
+              borderRadius: 2,
+            }}
+          >
+            {fallbackNotice}
+          </div>
+        )}
+
         {/* About + Experience + Education */}
-        <section id="qv-about" aria-labelledby="qv-main-heading" style={sectionCardStyle}>
+        <section id="qv-about" aria-labelledby="qv-main-heading" style={firstSectionStyle}>
           <div
             style={{
               display: "flex",
@@ -319,17 +355,19 @@ const QuickViewPortfolio = ({ onBackToWorld }: QuickViewPortfolioProps) => {
               alignItems: "center",
               justifyContent: "space-between",
               gap: 10,
-              marginBottom: 12,
+              marginBottom: 14,
             }}
           >
             <h1
               id="qv-main-heading"
               tabIndex={-1}
               style={{
-                fontFamily: "'Press Start 2P', cursive",
-                fontSize: 13,
-                color: "hsl(38, 85%, 55%)",
-                lineHeight: 1.7,
+                fontFamily: "'IBM Plex Sans', sans-serif",
+                fontSize: "clamp(22px, 3vw, 26px)",
+                fontWeight: 700,
+                letterSpacing: "-0.02em",
+                color: "hsl(38, 88%, 62%)",
+                lineHeight: 1.25,
                 margin: 0,
               }}
             >
@@ -338,54 +376,74 @@ const QuickViewPortfolio = ({ onBackToWorld }: QuickViewPortfolioProps) => {
             <span
               style={{
                 fontFamily: "'JetBrains Mono', monospace",
-                fontSize: 11.5,
-                color: "hsl(150, 55%, 62%)",
-                background: "hsla(150, 35%, 14%, 0.45)",
-                border: "1px solid hsla(150, 45%, 42%, 0.55)",
-                padding: "4px 10px",
+                fontSize: 12,
+                fontWeight: 600,
+                color: "hsl(150, 62%, 70%)",
+                background: "hsla(150, 35%, 14%, 0.5)",
+                border: "1px solid hsla(150, 48%, 45%, 0.65)",
+                padding: "5px 11px",
+                borderRadius: 2,
               }}
             >
               ● Open for OJT / Internship
             </span>
           </div>
 
-          <p style={{ fontSize: 15, lineHeight: 1.65, marginBottom: 16 }}>
+          <p style={{ fontSize: 15.5, lineHeight: 1.65, marginBottom: 16, maxWidth: "70ch" }}>
             {personalInfo.objective}
           </p>
+
+          {/* Clean Contact Metadata Box (no orphan track wrap!) */}
           <div
             style={{
               display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
-              gap: 12,
-              marginBottom: 20,
-              fontSize: 14,
-              padding: "12px 14px",
+              gap: 10,
+              marginBottom: 22,
+              fontSize: 14.5,
+              padding: "14px 16px",
               background: "hsl(252, 16%, 13%)",
-              border: "1px solid hsl(250, 15%, 20%)",
+              border: "1px solid hsl(250, 16%, 22%)",
+              borderRadius: 2,
             }}
           >
-            <div>
-              <strong style={{ color: "hsl(150, 45%, 55%)" }}>Location:</strong>{" "}
-              {personalInfo.location}
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px 28px", alignItems: "center" }}>
+              <div>
+                <strong style={{ color: "hsl(150, 60%, 66%)" }}>Location:</strong>{" "}
+                <span>{personalInfo.location}</span>
+              </div>
+              <div>
+                <strong style={{ color: "hsl(150, 60%, 66%)" }}>Phone:</strong>{" "}
+                <a
+                  href={`tel:${personalInfo.phone.replace(/\s+/g, "")}`}
+                  style={{ color: "hsl(40, 25%, 92%)", textDecoration: "none" }}
+                >
+                  {personalInfo.phone}
+                </a>
+              </div>
             </div>
-            <div>
-              <strong style={{ color: "hsl(150, 45%, 55%)" }}>Phone:</strong>{" "}
-              <a
-                href={`tel:${personalInfo.phone.replace(/\s+/g, "")}`}
-                style={{ color: "hsl(40, 25%, 88%)", textDecoration: "none" }}
-              >
-                {personalInfo.phone}
-              </a>
-            </div>
-            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", gridColumn: "1 / -1" }}>
-              <strong style={{ color: "hsl(150, 45%, 55%)" }}>Email:</strong>{" "}
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 10,
+                flexWrap: "wrap",
+                paddingTop: 10,
+                borderTop: "1px solid hsl(250, 15%, 20%)",
+              }}
+            >
+              <strong style={{ color: "hsl(150, 60%, 66%)" }}>Email:</strong>
               <a
                 href={`mailto:${personalInfo.email}`}
-                style={{ color: "hsl(38, 85%, 62%)", wordBreak: "break-all" }}
+                style={{
+                  color: "hsl(38, 88%, 64%)",
+                  wordBreak: "break-all",
+                  textDecoration: "underline",
+                  textUnderlineOffset: 3,
+                }}
               >
                 {personalInfo.email}
               </a>
-              <span className="qv-copy-wrap qv-no-print" style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+              <span className="qv-copy-wrap qv-no-print" style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
                 <button
                   type="button"
                   onClick={handleCopyEmail}
@@ -395,23 +453,24 @@ const QuickViewPortfolio = ({ onBackToWorld }: QuickViewPortfolioProps) => {
                   className="qv-action-btn"
                   style={{
                     fontFamily: "'JetBrains Mono', monospace",
-                    fontSize: 11,
-                    padding: "3px 8px",
-                    minWidth: 24,
-                    minHeight: 24,
+                    fontSize: 12,
+                    fontWeight: 600,
+                    padding: "5px 10px",
+                    minHeight: 34,
                     background: "hsl(252, 18%, 16%)",
                     border:
                       copyState === "copied"
-                        ? "1px solid hsl(150, 55%, 50%)"
+                        ? "1px solid hsl(150, 58%, 52%)"
                         : copyState === "failed"
-                        ? "1px solid hsl(0, 65%, 55%)"
-                        : "1px solid hsl(250, 15%, 28%)",
+                        ? "1px solid hsl(0, 68%, 58%)"
+                        : "1px solid hsl(250, 16%, 32%)",
                     color:
                       copyState === "copied"
-                        ? "hsl(150, 60%, 65%)"
+                        ? "hsl(150, 62%, 70%)"
                         : copyState === "failed"
-                        ? "hsl(0, 75%, 70%)"
-                        : "hsl(40, 25%, 86%)",
+                        ? "hsl(0, 78%, 74%)"
+                        : "hsl(40, 25%, 90%)",
+                    borderRadius: 2,
                     cursor: "pointer",
                   }}
                 >
@@ -425,8 +484,8 @@ const QuickViewPortfolio = ({ onBackToWorld }: QuickViewPortfolioProps) => {
                   aria-live="polite"
                   style={{
                     fontFamily: "'JetBrains Mono', monospace",
-                    fontSize: 11,
-                    color: copyState === "failed" ? "hsl(0, 75%, 70%)" : "hsl(150, 60%, 62%)",
+                    fontSize: 12,
+                    color: copyState === "failed" ? "hsl(0, 78%, 74%)" : "hsl(150, 62%, 68%)",
                     opacity: copyAnnouncement ? 1 : 0,
                     transition: "opacity 0.15s ease",
                   }}
@@ -439,25 +498,35 @@ const QuickViewPortfolio = ({ onBackToWorld }: QuickViewPortfolioProps) => {
 
           <h2
             style={{
-              fontFamily: "'Press Start 2P', cursive",
-              fontSize: 10,
-              color: "hsl(150, 45%, 55%)",
+              fontFamily: "'JetBrains Mono', monospace",
+              fontSize: 13.5,
+              fontWeight: 700,
+              letterSpacing: "0.06em",
+              textTransform: "uppercase",
+              color: "hsl(150, 60%, 66%)",
               marginBottom: 10,
             }}
           >
             Experience
           </h2>
           {experience.map((exp) => (
-            <div key={exp.title} style={{ marginBottom: 16 }}>
-              <p style={{ fontWeight: 600, color: "hsl(38, 85%, 60%)" }}>
+            <div key={exp.title} style={{ marginBottom: 18 }}>
+              <p style={{ fontWeight: 700, fontSize: 15.5, color: "hsl(38, 88%, 64%)" }}>
                 {exp.title} — {exp.company}{" "}
-                <span style={{ color: "hsl(250, 10%, 60%)", fontWeight: 400 }}>
+                <span
+                  style={{
+                    fontFamily: "'JetBrains Mono', monospace",
+                    fontSize: 12.5,
+                    color: "hsl(250, 14%, 76%)",
+                    fontWeight: 400,
+                  }}
+                >
                   ({exp.period})
                 </span>
               </p>
-              <ul style={{ marginTop: 8, paddingLeft: 20, lineHeight: 1.65, fontSize: 14 }}>
+              <ul style={{ marginTop: 8, paddingLeft: 20, lineHeight: 1.65, fontSize: 14.5, maxWidth: "72ch" }}>
                 {exp.duties.map((d) => (
-                  <li key={d}>{d}</li>
+                  <li key={d} style={{ marginBottom: 4 }}>{d}</li>
                 ))}
               </ul>
             </div>
@@ -465,22 +534,25 @@ const QuickViewPortfolio = ({ onBackToWorld }: QuickViewPortfolioProps) => {
 
           <h2
             style={{
-              fontFamily: "'Press Start 2P', cursive",
-              fontSize: 10,
-              color: "hsl(150, 45%, 55%)",
-              margin: "16px 0 10px",
+              fontFamily: "'JetBrains Mono', monospace",
+              fontSize: 13.5,
+              fontWeight: 700,
+              letterSpacing: "0.06em",
+              textTransform: "uppercase",
+              color: "hsl(150, 60%, 66%)",
+              margin: "20px 0 10px",
             }}
           >
             Education
           </h2>
-          <div style={{ display: "grid", gap: 10 }}>
+          <div style={{ display: "grid", gap: 12 }}>
             {education.map((edu) => (
               <div
                 key={edu.degree}
                 style={{
-                  paddingBottom: 10,
-                  borderBottom: "1px solid hsl(250, 15%, 18%)",
-                  fontSize: 14,
+                  paddingBottom: 12,
+                  borderBottom: "1px solid hsl(250, 15%, 20%)",
+                  fontSize: 14.5,
                 }}
               >
                 <div
@@ -495,12 +567,18 @@ const QuickViewPortfolio = ({ onBackToWorld }: QuickViewPortfolioProps) => {
                   <div>
                     <strong>{edu.degree}</strong> — {edu.school}
                   </div>
-                  <span style={{ color: "hsl(150, 45%, 55%)", fontFamily: "'JetBrains Mono', monospace", fontSize: 12 }}>
+                  <span
+                    style={{
+                      color: "hsl(150, 60%, 66%)",
+                      fontFamily: "'JetBrains Mono', monospace",
+                      fontSize: 12.5,
+                    }}
+                  >
                     {edu.years}
                   </span>
                 </div>
                 {edu.details && (
-                  <p style={{ fontSize: 13, color: "hsl(250, 10%, 68%)", lineHeight: 1.55, margin: 0 }}>
+                  <p style={{ fontSize: 13.5, color: "hsl(250, 14%, 76%)", lineHeight: 1.55, margin: 0, maxWidth: "58ch" }}>
                     {edu.details}
                   </p>
                 )}
@@ -510,13 +588,15 @@ const QuickViewPortfolio = ({ onBackToWorld }: QuickViewPortfolioProps) => {
         </section>
 
         {/* Featured Projects & Repositories */}
-        <section id="qv-projects" aria-labelledby="qv-projects-heading" style={sectionCardStyle}>
+        <section id="qv-projects" aria-labelledby="qv-projects-heading" style={sectionBlockStyle}>
           <h2
             id="qv-projects-heading"
             style={{
-              fontFamily: "'Press Start 2P', cursive",
-              fontSize: 12,
-              color: "hsl(38, 85%, 55%)",
+              fontFamily: "'Space Grotesk', sans-serif",
+              fontSize: 20,
+              fontWeight: 700,
+              letterSpacing: "-0.015em",
+              color: "hsl(38, 88%, 62%)",
               marginBottom: 14,
             }}
           >
@@ -525,23 +605,30 @@ const QuickViewPortfolio = ({ onBackToWorld }: QuickViewPortfolioProps) => {
           <div
             style={{
               display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))",
+              gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))",
               gap: 14,
-              marginBottom: 26,
+              marginBottom: 28,
             }}
           >
-            {projects.map((proj) => {
+            {projects.map((proj, index) => {
               const previewIdx = proj.previewImage
                 ? projectPreviewItems.findIndex((p) => p.title === proj.title)
                 : -1;
+              const isFlagship = index === 0;
               return (
                 <article
                   key={proj.title}
                   className="qv-surface-card"
                   style={{
-                    background: "hsl(252, 16%, 14%)",
-                    border: "1px solid hsl(250, 15%, 24%)",
-                    padding: 15,
+                    gridColumn: isFlagship ? "1 / -1" : undefined,
+                    background: isFlagship
+                      ? "hsla(38, 30%, 13%, 0.42)"
+                      : "hsl(252, 16%, 14%)",
+                    border: isFlagship
+                      ? "1px solid hsla(38, 85%, 55%, 0.55)"
+                      : "1px solid hsl(250, 16%, 25%)",
+                    padding: 16,
+                    borderRadius: 2,
                     display: "flex",
                     flexDirection: "column",
                     justifyContent: "space-between",
@@ -549,6 +636,22 @@ const QuickViewPortfolio = ({ onBackToWorld }: QuickViewPortfolioProps) => {
                   }}
                 >
                   <div>
+                    <p style={{ fontWeight: 700, fontSize: isFlagship ? 17 : 15.5, color: "hsl(38, 88%, 64%)", marginBottom: 4 }}>
+                      {proj.title}
+                    </p>
+                    <p
+                      style={{
+                        fontFamily: "'JetBrains Mono', monospace",
+                        fontSize: 12,
+                        color: "hsl(150, 60%, 66%)",
+                        marginBottom: 8,
+                      }}
+                    >
+                      {proj.tech} · {proj.period}
+                    </p>
+                    <p style={{ fontSize: 14, lineHeight: 1.6, color: "hsl(40, 20%, 88%)", marginBottom: 10, maxWidth: "72ch" }}>
+                      {proj.description}
+                    </p>
                     {proj.previewImage && previewIdx >= 0 && (
                       <button
                         type="button"
@@ -560,42 +663,28 @@ const QuickViewPortfolio = ({ onBackToWorld }: QuickViewPortfolioProps) => {
                           width: "100%",
                           padding: 0,
                           background: "none",
-                          border: "1px solid hsl(250, 15%, 24%)",
+                          border: "1px solid hsl(250, 16%, 28%)",
                           cursor: "zoom-in",
                           marginBottom: 10,
+                          overflow: "hidden",
                         }}
                       >
                         <MediaThumbnail
                           src={`${import.meta.env.BASE_URL}${proj.previewImage}`}
                           alt={`${proj.title} preview`}
                           aspectHint="16 / 9"
+                          fit="cover"
                         />
                       </button>
                     )}
-                    <p style={{ fontWeight: 600, fontSize: 15, color: "hsl(38, 85%, 60%)", marginBottom: 4 }}>
-                      {proj.title}
-                    </p>
-                    <p
-                      style={{
-                        fontFamily: "'JetBrains Mono', monospace",
-                        fontSize: 11,
-                        color: "hsl(150, 45%, 55%)",
-                        marginBottom: 8,
-                      }}
-                    >
-                      {proj.tech} · {proj.period}
-                    </p>
-                    <p style={{ fontSize: 13.5, lineHeight: 1.55, color: "hsl(40, 20%, 84%)", marginBottom: 8 }}>
-                      {proj.description}
-                    </p>
                     {proj.highlights && proj.highlights.length > 0 && (
                       <ul
                         style={{
                           margin: 0,
                           paddingLeft: 18,
-                          fontSize: 12.5,
+                          fontSize: 13.5,
                           lineHeight: 1.55,
-                          color: "hsl(250, 12%, 72%)",
+                          color: "hsl(250, 14%, 78%)",
                           display: "grid",
                           gap: 4,
                         }}
@@ -606,23 +695,22 @@ const QuickViewPortfolio = ({ onBackToWorld }: QuickViewPortfolioProps) => {
                       </ul>
                     )}
                   </div>
-                  <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
+                  <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 12 }}>
                     {proj.href && (
                       <a
                         href={proj.href}
                         target="_blank"
-                        rel="noreferrer"
+                        rel="noopener noreferrer"
                         className="qv-inline-link"
                         style={{
                           display: "inline-flex",
                           alignItems: "center",
                           gap: 4,
                           fontFamily: "'JetBrains Mono', monospace",
-                          fontSize: 11.5,
-                          color: "hsl(38, 85%, 62%)",
-                          textDecoration: "none",
-                          borderBottom: "1px solid hsla(38, 85%, 62%, 0.4)",
-                          paddingBottom: 1,
+                          fontSize: 12.5,
+                          color: "hsl(38, 88%, 64%)",
+                          textDecoration: "underline",
+                          textUnderlineOffset: 3,
                         }}
                       >
                         View Source on GitHub ↗
@@ -632,18 +720,17 @@ const QuickViewPortfolio = ({ onBackToWorld }: QuickViewPortfolioProps) => {
                       <a
                         href={proj.liveUrl}
                         target="_blank"
-                        rel="noreferrer"
+                        rel="noopener noreferrer"
                         className="qv-inline-link"
                         style={{
                           display: "inline-flex",
                           alignItems: "center",
                           gap: 4,
                           fontFamily: "'JetBrains Mono', monospace",
-                          fontSize: 11.5,
-                          color: "hsl(150, 55%, 62%)",
-                          textDecoration: "none",
-                          borderBottom: "1px solid hsla(150, 55%, 62%, 0.4)",
-                          paddingBottom: 1,
+                          fontSize: 12.5,
+                          color: "hsl(150, 62%, 68%)",
+                          textDecoration: "underline",
+                          textUnderlineOffset: 3,
                         }}
                       >
                         Live Demo ↗
@@ -654,11 +741,12 @@ const QuickViewPortfolio = ({ onBackToWorld }: QuickViewPortfolioProps) => {
                         style={{
                           display: "inline-block",
                           fontFamily: "'JetBrains Mono', monospace",
-                          fontSize: 11,
-                          color: "hsl(150, 50%, 62%)",
-                          background: "hsla(150, 35%, 14%, 0.4)",
-                          border: "1px solid hsla(150, 40%, 36%, 0.5)",
-                          padding: "2px 7px",
+                          fontSize: 12,
+                          color: "hsl(150, 62%, 70%)",
+                          background: "hsla(150, 35%, 14%, 0.45)",
+                          border: "1px solid hsla(150, 45%, 42%, 0.6)",
+                          padding: "3px 9px",
+                          borderRadius: 2,
                         }}
                       >
                         {proj.badge}
@@ -677,14 +765,17 @@ const QuickViewPortfolio = ({ onBackToWorld }: QuickViewPortfolioProps) => {
               alignItems: "center",
               justifyContent: "space-between",
               gap: 10,
-              marginBottom: 12,
+              marginBottom: 14,
             }}
           >
             <h3
               style={{
-                fontFamily: "'Press Start 2P', cursive",
-                fontSize: 10,
-                color: "hsl(150, 45%, 55%)",
+                fontFamily: "'JetBrains Mono', monospace",
+                fontSize: 13.5,
+                fontWeight: 700,
+                letterSpacing: "0.06em",
+                textTransform: "uppercase",
+                color: "hsl(150, 60%, 66%)",
                 margin: 0,
               }}
             >
@@ -698,7 +789,7 @@ const QuickViewPortfolio = ({ onBackToWorld }: QuickViewPortfolioProps) => {
                 display: "flex",
                 flexWrap: "wrap",
                 alignItems: "center",
-                gap: 6,
+                gap: 8,
               }}
             >
               <label htmlFor="qv-repo-search" className="qv-visually-hidden">
@@ -712,19 +803,20 @@ const QuickViewPortfolio = ({ onBackToWorld }: QuickViewPortfolioProps) => {
                 placeholder="Search repos..."
                 style={{
                   fontFamily: "'JetBrains Mono', monospace",
-                  fontSize: 11.5,
-                  padding: "4px 9px",
-                  minHeight: 28,
+                  fontSize: 12.5,
+                  padding: "6px 10px",
+                  minHeight: 36,
                   background: "hsl(252, 18%, 10%)",
-                  border: "1px solid hsl(250, 15%, 24%)",
-                  color: "hsl(40, 25%, 88%)",
-                  width: 150,
+                  border: "1px solid hsl(250, 16%, 28%)",
+                  color: "hsl(40, 25%, 92%)",
+                  width: 170,
+                  borderRadius: 2,
                 }}
               />
               <div
                 role="group"
                 aria-label="Filter repositories by technology"
-                style={{ display: "flex", flexWrap: "wrap", gap: 4 }}
+                style={{ display: "flex", flexWrap: "wrap", gap: 6 }}
               >
                 {repoTags.map((tag) => {
                   const active = selectedTag === tag;
@@ -737,16 +829,17 @@ const QuickViewPortfolio = ({ onBackToWorld }: QuickViewPortfolioProps) => {
                       className="qv-tag-btn"
                       style={{
                         fontFamily: "'JetBrains Mono', monospace",
-                        fontSize: 11,
-                        padding: "4px 8px",
-                        minHeight: 28,
+                        fontSize: 12,
+                        padding: "6px 10px",
+                        minHeight: 36,
                         cursor: "pointer",
-                        background: active ? "hsl(38, 85%, 55%)" : "hsl(252, 16%, 13%)",
-                        color: active ? "hsl(255, 20%, 8%)" : "hsl(40, 20%, 80%)",
+                        borderRadius: 2,
+                        background: active ? "hsl(38, 85%, 55%)" : "hsl(252, 16%, 14%)",
+                        color: active ? "hsl(255, 20%, 8%)" : "hsl(40, 22%, 88%)",
                         border: active
-                          ? "1px solid hsl(38, 90%, 65%)"
-                          : "1px solid hsl(250, 15%, 24%)",
-                        fontWeight: active ? 700 : 400,
+                          ? "1px solid hsl(38, 92%, 68%)"
+                          : "1px solid hsl(250, 16%, 28%)",
+                        fontWeight: active ? 700 : 500,
                       }}
                     >
                       {tag}
@@ -764,10 +857,10 @@ const QuickViewPortfolio = ({ onBackToWorld }: QuickViewPortfolioProps) => {
                 padding: "24px 16px",
                 textAlign: "center",
                 background: "hsl(252, 16%, 13%)",
-                border: "1px dashed hsl(250, 15%, 25%)",
+                border: "1px dashed hsl(250, 16%, 30%)",
               }}
             >
-              <p style={{ fontSize: 14, color: "hsl(250, 10%, 68%)", marginBottom: 10 }}>
+              <p style={{ fontSize: 14.5, color: "hsl(250, 14%, 76%)", marginBottom: 12 }}>
                 No repositories match the current filter ({selectedTag}
                 {searchQuery ? ` · "${searchQuery}"` : ""}).
               </p>
@@ -780,12 +873,14 @@ const QuickViewPortfolio = ({ onBackToWorld }: QuickViewPortfolioProps) => {
                 className="qv-action-btn"
                 style={{
                   fontFamily: "'JetBrains Mono', monospace",
-                  fontSize: 11.5,
-                  padding: "6px 12px",
+                  fontSize: 12.5,
+                  padding: "8px 14px",
+                  minHeight: 40,
                   background: "hsl(252, 18%, 16%)",
                   border: "1px solid hsl(38, 85%, 55%)",
-                  color: "hsl(38, 85%, 60%)",
+                  color: "hsl(38, 88%, 64%)",
                   cursor: "pointer",
+                  borderRadius: 2,
                 }}
               >
                 Reset Filters
@@ -795,7 +890,7 @@ const QuickViewPortfolio = ({ onBackToWorld }: QuickViewPortfolioProps) => {
             <div
               style={{
                 display: "grid",
-                gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+                gridTemplateColumns: "repeat(auto-fit, minmax(230px, 1fr))",
                 gap: 10,
               }}
             >
@@ -804,28 +899,29 @@ const QuickViewPortfolio = ({ onBackToWorld }: QuickViewPortfolioProps) => {
                   key={repo.title}
                   href={repo.href}
                   target="_blank"
-                  rel="noreferrer"
+                  rel="noopener noreferrer"
                   className="qv-interactive-card"
                   style={{
                     display: "block",
-                    padding: 12,
+                    padding: 13,
                     background: "hsl(252, 16%, 13%)",
-                    border: "1px solid hsl(250, 15%, 22%)",
+                    border: "1px solid hsl(250, 16%, 24%)",
                     color: "inherit",
                     textDecoration: "none",
+                    borderRadius: 2,
                   }}
                 >
-                  <p style={{ fontWeight: 600, fontSize: 14, marginBottom: 4 }}>
+                  <p style={{ fontWeight: 700, fontSize: 14.5, marginBottom: 4 }}>
                     {repo.title} ↗
                   </p>
-                  <p style={{ fontSize: 12.5, color: "hsl(250, 10%, 66%)", marginBottom: 6 }}>
+                  <p style={{ fontSize: 13.5, color: "hsl(250, 14%, 76%)", marginBottom: 8, lineHeight: 1.5 }}>
                     {repo.desc}
                   </p>
                   <span
                     style={{
                       fontFamily: "'JetBrains Mono', monospace",
-                      fontSize: 11,
-                      color: "hsl(38, 85%, 60%)",
+                      fontSize: 12,
+                      color: "hsl(38, 88%, 64%)",
                     }}
                   >
                     {repo.tags.join(" · ")}
@@ -836,42 +932,53 @@ const QuickViewPortfolio = ({ onBackToWorld }: QuickViewPortfolioProps) => {
           )}
         </section>
 
-        {/* Skills */}
+        {/* Skills (single clean presentation — no duplicate plain-text + chips!) */}
         <section
           id="qv-skills"
-          tabIndex={0}
           aria-labelledby="qv-skills-heading"
-          className="qv-focus-section"
-          style={sectionCardStyle}
+          style={sectionBlockStyle}
         >
           <h2
             id="qv-skills-heading"
             style={{
-              fontFamily: "'Press Start 2P', cursive",
-              fontSize: 12,
-              color: "hsl(38, 85%, 55%)",
+              fontFamily: "'Space Grotesk', sans-serif",
+              fontSize: 20,
+              fontWeight: 700,
+              letterSpacing: "-0.015em",
+              color: "hsl(38, 88%, 62%)",
               marginBottom: 14,
             }}
           >
             Technical Skills
           </h2>
-          <div style={{ display: "grid", gap: 14, fontSize: 14 }}>
+          <div style={{ display: "grid", gap: 16, fontSize: 14.5 }}>
             <div>
-              <div style={{ marginBottom: 6 }}>
-                <strong style={{ color: "hsl(38, 85%, 60%)" }}>Proficient:</strong>{" "}
-                <span>{skills.intermediate.join(", ")}</span>
-              </div>
-              <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+              <p
+                style={{
+                  fontFamily: "'JetBrains Mono', monospace",
+                  fontSize: 12.5,
+                  fontWeight: 700,
+                  color: "hsl(38, 88%, 64%)",
+                  marginBottom: 8,
+                  textTransform: "uppercase",
+                  letterSpacing: "0.05em",
+                }}
+              >
+                Proficient
+              </p>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
                 {skills.intermediate.map((s) => (
                   <span
                     key={s}
                     style={{
                       fontFamily: "'JetBrains Mono', monospace",
-                      fontSize: 11.5,
-                      padding: "3px 9px",
-                      background: "hsla(38, 45%, 16%, 0.4)",
-                      border: "1px solid hsla(38, 85%, 55%, 0.45)",
-                      color: "hsl(40, 25%, 90%)",
+                      fontSize: 12.5,
+                      fontWeight: 600,
+                      padding: "5px 11px",
+                      background: "hsla(38, 45%, 16%, 0.45)",
+                      border: "1px solid hsla(38, 85%, 55%, 0.5)",
+                      color: "hsl(40, 26%, 92%)",
+                      borderRadius: 2,
                     }}
                   >
                     {s}
@@ -880,21 +987,31 @@ const QuickViewPortfolio = ({ onBackToWorld }: QuickViewPortfolioProps) => {
               </div>
             </div>
             <div>
-              <div style={{ marginBottom: 6 }}>
-                <strong style={{ color: "hsl(150, 45%, 55%)" }}>Familiar / Studied:</strong>{" "}
-                <span>{skills.beginner.join(", ")}</span>
-              </div>
-              <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+              <p
+                style={{
+                  fontFamily: "'JetBrains Mono', monospace",
+                  fontSize: 12.5,
+                  fontWeight: 700,
+                  color: "hsl(150, 60%, 66%)",
+                  marginBottom: 8,
+                  textTransform: "uppercase",
+                  letterSpacing: "0.05em",
+                }}
+              >
+                Familiar / Studied
+              </p>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
                 {skills.beginner.map((s) => (
                   <span
                     key={s}
                     style={{
                       fontFamily: "'JetBrains Mono', monospace",
-                      fontSize: 11.5,
-                      padding: "3px 9px",
-                      background: "hsl(252, 16%, 14%)",
-                      border: "1px solid hsl(250, 15%, 24%)",
-                      color: "hsl(40, 20%, 84%)",
+                      fontSize: 12.5,
+                      padding: "5px 11px",
+                      background: "hsl(252, 16%, 15%)",
+                      border: "1px solid hsl(250, 16%, 26%)",
+                      color: "hsl(40, 22%, 88%)",
+                      borderRadius: 2,
                     }}
                   >
                     {s}
@@ -903,21 +1020,31 @@ const QuickViewPortfolio = ({ onBackToWorld }: QuickViewPortfolioProps) => {
               </div>
             </div>
             <div>
-              <div style={{ marginBottom: 6 }}>
-                <strong style={{ color: "hsl(250, 35%, 75%)" }}>Tools:</strong>{" "}
-                <span>{skills.tools.join(", ")}</span>
-              </div>
-              <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+              <p
+                style={{
+                  fontFamily: "'JetBrains Mono', monospace",
+                  fontSize: 12.5,
+                  fontWeight: 700,
+                  color: "hsl(255, 55%, 78%)",
+                  marginBottom: 8,
+                  textTransform: "uppercase",
+                  letterSpacing: "0.05em",
+                }}
+              >
+                Tools
+              </p>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
                 {skills.tools.map((t) => (
                   <span
                     key={t}
                     style={{
                       fontFamily: "'JetBrains Mono', monospace",
-                      fontSize: 11.5,
-                      padding: "3px 9px",
-                      background: "hsl(252, 16%, 14%)",
-                      border: "1px solid hsl(250, 15%, 24%)",
-                      color: "hsl(40, 20%, 84%)",
+                      fontSize: 12.5,
+                      padding: "5px 11px",
+                      background: "hsl(252, 16%, 15%)",
+                      border: "1px solid hsl(250, 16%, 26%)",
+                      color: "hsl(40, 22%, 88%)",
+                      borderRadius: 2,
                     }}
                   >
                     {t}
@@ -929,13 +1056,15 @@ const QuickViewPortfolio = ({ onBackToWorld }: QuickViewPortfolioProps) => {
         </section>
 
         {/* Gallery & 3D Work */}
-        <section id="qv-gallery" aria-labelledby="qv-gallery-heading" style={sectionCardStyle}>
+        <section id="qv-gallery" aria-labelledby="qv-gallery-heading" style={sectionBlockStyle}>
           <h2
             id="qv-gallery-heading"
             style={{
-              fontFamily: "'Press Start 2P', cursive",
-              fontSize: 12,
-              color: "hsl(38, 85%, 55%)",
+              fontFamily: "'Space Grotesk', sans-serif",
+              fontSize: 20,
+              fontWeight: 700,
+              letterSpacing: "-0.015em",
+              color: "hsl(38, 88%, 62%)",
               marginBottom: 14,
             }}
           >
@@ -954,8 +1083,9 @@ const QuickViewPortfolio = ({ onBackToWorld }: QuickViewPortfolioProps) => {
                 className="qv-surface-card"
                 style={{
                   background: "hsl(252, 16%, 13%)",
-                  border: "1px solid hsl(250, 15%, 22%)",
+                  border: "1px solid hsl(250, 16%, 24%)",
                   padding: 10,
+                  borderRadius: 2,
                 }}
               >
                 <button
@@ -979,22 +1109,24 @@ const QuickViewPortfolio = ({ onBackToWorld }: QuickViewPortfolioProps) => {
                     aspectHint={item.category === "poster" ? "3 / 4" : "16 / 10"}
                   />
                 </button>
-                <figcaption style={{ fontSize: 13 }}>
+                <figcaption style={{ fontSize: 13.5, lineHeight: 1.5 }}>
                   <strong>{item.title}</strong> —{" "}
-                  <span style={{ color: "hsl(250, 10%, 66%)" }}>{item.description}</span>
+                  <span style={{ color: "hsl(250, 14%, 76%)" }}>{item.description}</span>
                 </figcaption>
               </figure>
             ))}
           </div>
         </section>
 
-        <section id="qv-forge" aria-labelledby="qv-forge-heading" style={sectionCardStyle}>
+        <section id="qv-forge" aria-labelledby="qv-forge-heading" style={sectionBlockStyle}>
           <h2
             id="qv-forge-heading"
             style={{
-              fontFamily: "'Press Start 2P', cursive",
-              fontSize: 12,
-              color: "hsl(38, 85%, 55%)",
+              fontFamily: "'Space Grotesk', sans-serif",
+              fontSize: 20,
+              fontWeight: 700,
+              letterSpacing: "-0.015em",
+              color: "hsl(38, 88%, 62%)",
               marginBottom: 14,
             }}
           >
@@ -1006,8 +1138,9 @@ const QuickViewPortfolio = ({ onBackToWorld }: QuickViewPortfolioProps) => {
               className="qv-surface-card"
               style={{
                 background: "hsl(252, 16%, 13%)",
-                border: "1px solid hsl(250, 15%, 22%)",
+                border: "1px solid hsl(250, 16%, 24%)",
                 padding: 12,
+                borderRadius: 2,
               }}
             >
               <button
@@ -1025,9 +1158,9 @@ const QuickViewPortfolio = ({ onBackToWorld }: QuickViewPortfolioProps) => {
                   marginBottom: 10,
                 }}
               >
-                <MediaThumbnail src={work.image} alt={work.alt} aspectHint="16 / 9" />
+                <MediaThumbnail src={work.image} alt={work.alt} aspectHint="16 / 9" fit="cover" />
               </button>
-              <figcaption style={{ fontSize: 14, lineHeight: 1.6 }}>
+              <figcaption style={{ fontSize: 14.5, lineHeight: 1.6, maxWidth: "58ch" }}>
                 <strong>{work.title}</strong> — {work.description}
               </figcaption>
             </figure>
@@ -1035,13 +1168,15 @@ const QuickViewPortfolio = ({ onBackToWorld }: QuickViewPortfolioProps) => {
         </section>
 
         {/* Certificates */}
-        <section id="qv-certs" aria-labelledby="qv-certs-heading" style={sectionCardStyle}>
+        <section id="qv-certs" aria-labelledby="qv-certs-heading" style={sectionBlockStyle}>
           <h2
             id="qv-certs-heading"
             style={{
-              fontFamily: "'Press Start 2P', cursive",
-              fontSize: 12,
-              color: "hsl(38, 85%, 55%)",
+              fontFamily: "'Space Grotesk', sans-serif",
+              fontSize: 20,
+              fontWeight: 700,
+              letterSpacing: "-0.015em",
+              color: "hsl(38, 88%, 62%)",
               marginBottom: 14,
             }}
           >
@@ -1049,16 +1184,17 @@ const QuickViewPortfolio = ({ onBackToWorld }: QuickViewPortfolioProps) => {
           </h2>
           <ul
             role="list"
-            style={{ listStyle: "none", display: "grid", gap: 10, fontSize: 14, padding: 0, margin: 0 }}
+            style={{ listStyle: "none", display: "grid", gap: 10, fontSize: 14.5, padding: 0, margin: 0 }}
           >
             {certificates.map((c) => (
               <li
                 key={c.name}
                 className="qv-surface-card"
                 style={{
-                  padding: "12px 14px",
+                  padding: "13px 15px",
                   background: "hsl(252, 16%, 13%)",
-                  border: "1px solid hsl(250, 15%, 22%)",
+                  border: "1px solid hsl(250, 16%, 24%)",
+                  borderRadius: 2,
                   display: "grid",
                   gap: 6,
                 }}
@@ -1073,19 +1209,20 @@ const QuickViewPortfolio = ({ onBackToWorld }: QuickViewPortfolioProps) => {
                   }}
                 >
                   <span>
-                    <strong style={{ color: "hsl(38, 85%, 60%)" }}>{c.name}</strong> — {c.issuer} ({c.year})
+                    <strong style={{ color: "hsl(38, 88%, 64%)" }}>{c.name}</strong> — {c.issuer} ({c.year})
                   </span>
-                  <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
                     <a
                       href={c.url}
                       target="_blank"
-                      rel="noreferrer"
+                      rel="noopener noreferrer"
                       className="qv-inline-link"
                       style={{
-                        color: "hsl(150, 50%, 58%)",
-                        textDecoration: "none",
+                        color: "hsl(150, 62%, 68%)",
+                        textDecoration: "underline",
+                        textUnderlineOffset: 3,
                         fontFamily: "'JetBrains Mono', monospace",
-                        fontSize: 12,
+                        fontSize: 12.5,
                       }}
                     >
                       {c.linkLabel}
@@ -1093,13 +1230,14 @@ const QuickViewPortfolio = ({ onBackToWorld }: QuickViewPortfolioProps) => {
                     <a
                       href={c.verifyUrl}
                       target="_blank"
-                      rel="noreferrer"
+                      rel="noopener noreferrer"
                       className="qv-inline-link"
                       style={{
-                        color: "hsl(38, 85%, 62%)",
-                        textDecoration: "none",
+                        color: "hsl(38, 88%, 64%)",
+                        textDecoration: "underline",
+                        textUnderlineOffset: 3,
                         fontFamily: "'JetBrains Mono', monospace",
-                        fontSize: 11.5,
+                        fontSize: 12.5,
                       }}
                     >
                       Verify on LinkedIn ↗
@@ -1107,7 +1245,7 @@ const QuickViewPortfolio = ({ onBackToWorld }: QuickViewPortfolioProps) => {
                   </div>
                 </div>
                 {c.summary && (
-                  <p style={{ fontSize: 13, color: "hsl(250, 10%, 68%)", margin: 0, lineHeight: 1.5 }}>
+                  <p style={{ fontSize: 13.5, color: "hsl(250, 14%, 76%)", margin: 0, lineHeight: 1.55, maxWidth: "70ch" }}>
                     {c.summary}
                   </p>
                 )}
@@ -1117,13 +1255,15 @@ const QuickViewPortfolio = ({ onBackToWorld }: QuickViewPortfolioProps) => {
         </section>
 
         {/* Contact */}
-        <section id="qv-contact" aria-labelledby="qv-contact-heading" style={sectionCardStyle}>
+        <section id="qv-contact" aria-labelledby="qv-contact-heading" style={sectionBlockStyle}>
           <h2
             id="qv-contact-heading"
             style={{
-              fontFamily: "'Press Start 2P', cursive",
-              fontSize: 12,
-              color: "hsl(38, 85%, 55%)",
+              fontFamily: "'Space Grotesk', sans-serif",
+              fontSize: 20,
+              fontWeight: 700,
+              letterSpacing: "-0.015em",
+              color: "hsl(38, 88%, 62%)",
               marginBottom: 14,
             }}
           >
@@ -1133,15 +1273,19 @@ const QuickViewPortfolio = ({ onBackToWorld }: QuickViewPortfolioProps) => {
             <a
               href={resumeHref}
               download={personalInfo.resumePdf}
-              className="qv-interactive-card"
+              className="qv-primary-btn"
               style={{
-                padding: "10px 14px",
-                border: "1px solid hsla(150, 50%, 45%, 0.7)",
-                background: "hsl(252, 16%, 14%)",
-                color: "hsl(150, 55%, 62%)",
+                display: "inline-flex",
+                alignItems: "center",
+                minHeight: 44,
+                padding: "10px 16px",
+                border: "1px solid hsl(38, 92%, 68%)",
+                background: "hsl(38, 85%, 55%)",
+                color: "hsl(255, 20%, 8%)",
                 textDecoration: "none",
                 fontSize: 14,
-                fontWeight: 600,
+                fontWeight: 700,
+                borderRadius: 2,
               }}
             >
               ⬇ Download Resume (PDF)
@@ -1149,15 +1293,20 @@ const QuickViewPortfolio = ({ onBackToWorld }: QuickViewPortfolioProps) => {
             <a
               href={personalInfo.github}
               target="_blank"
-              rel="noreferrer"
+              rel="noopener noreferrer"
               className="qv-interactive-card"
               style={{
-                padding: "10px 14px",
-                border: "1px solid hsl(250, 15%, 25%)",
+                display: "inline-flex",
+                alignItems: "center",
+                minHeight: 44,
+                padding: "10px 16px",
+                border: "1px solid hsl(250, 16%, 28%)",
                 background: "hsl(252, 16%, 14%)",
-                color: "hsl(40, 25%, 90%)",
+                color: "hsl(40, 25%, 92%)",
                 textDecoration: "none",
                 fontSize: 14,
+                fontWeight: 600,
+                borderRadius: 2,
               }}
             >
               GitHub ↗
@@ -1165,15 +1314,20 @@ const QuickViewPortfolio = ({ onBackToWorld }: QuickViewPortfolioProps) => {
             <a
               href={personalInfo.linkedin}
               target="_blank"
-              rel="noreferrer"
+              rel="noopener noreferrer"
               className="qv-interactive-card"
               style={{
-                padding: "10px 14px",
-                border: "1px solid hsl(250, 15%, 25%)",
+                display: "inline-flex",
+                alignItems: "center",
+                minHeight: 44,
+                padding: "10px 16px",
+                border: "1px solid hsl(250, 16%, 28%)",
                 background: "hsl(252, 16%, 14%)",
-                color: "hsl(40, 25%, 90%)",
+                color: "hsl(40, 25%, 92%)",
                 textDecoration: "none",
                 fontSize: 14,
+                fontWeight: 600,
+                borderRadius: 2,
               }}
             >
               LinkedIn ↗
@@ -1182,12 +1336,17 @@ const QuickViewPortfolio = ({ onBackToWorld }: QuickViewPortfolioProps) => {
               href={`mailto:${personalInfo.email}`}
               className="qv-interactive-card"
               style={{
-                padding: "10px 14px",
+                display: "inline-flex",
+                alignItems: "center",
+                minHeight: 44,
+                padding: "10px 16px",
                 border: "1px solid hsl(38, 85%, 55%)",
                 background: "hsl(252, 16%, 14%)",
-                color: "hsl(38, 85%, 60%)",
+                color: "hsl(38, 88%, 64%)",
                 textDecoration: "none",
                 fontSize: 14,
+                fontWeight: 600,
+                borderRadius: 2,
               }}
             >
               Email Me
@@ -1201,8 +1360,8 @@ const QuickViewPortfolio = ({ onBackToWorld }: QuickViewPortfolioProps) => {
           maxWidth: 1020,
           margin: "0 auto",
           padding: "0 16px 36px",
-          fontSize: 12.5,
-          color: "hsl(250, 10%, 58%)",
+          fontSize: 13,
+          color: "hsl(250, 14%, 72%)",
           display: "flex",
           flexWrap: "wrap",
           justifyContent: "space-between",
@@ -1219,10 +1378,6 @@ const QuickViewPortfolio = ({ onBackToWorld }: QuickViewPortfolioProps) => {
         onChangeIndex={setLightboxIdx}
       />
       <style>{`
-        @keyframes mediaThumbPulse {
-          0% { background-position: 100% 0; }
-          100% { background-position: -100% 0; }
-        }
         .qv-visually-hidden:where(:not(:focus-within, :active)) {
           position: absolute !important;
           clip-path: inset(50%) !important;
@@ -1234,18 +1389,24 @@ const QuickViewPortfolio = ({ onBackToWorld }: QuickViewPortfolioProps) => {
           border: 0 !important;
           white-space: nowrap !important;
         }
+        #quick-view-page p,
+        #quick-view-page li,
+        #quick-view-page figcaption {
+          text-wrap: pretty;
+        }
         .qv-skip-link {
           position: fixed;
           top: 10px;
           left: 10px;
           z-index: 120;
-          padding: 8px 14px;
+          padding: 10px 16px;
           background: hsl(38, 85%, 55%);
           color: hsl(255, 20%, 8%);
-          font-family: 'Press Start 2P', cursive;
-          font-size: 9px;
+          font-family: 'IBM Plex Sans', sans-serif;
+          font-size: 13px;
+          font-weight: 700;
           text-decoration: none;
-          border: 1px solid hsl(38, 90%, 65%);
+          border: 1px solid hsl(38, 92%, 68%);
         }
         .qv-skip-link:not(:focus-visible, :active) {
           position: absolute !important;
@@ -1263,14 +1424,17 @@ const QuickViewPortfolio = ({ onBackToWorld }: QuickViewPortfolioProps) => {
         .qv-action-btn,
         .qv-primary-btn,
         .qv-tag-btn {
-          transition: border-color 0.15s ease, background 0.15s ease, transform 0.12s ease, box-shadow 0.15s ease;
+          transition: border-color 0.15s ease, background 0.15s ease, transform 0.12s ease;
         }
         .qv-interactive-card:hover,
         .qv-nav-link:hover,
         .qv-action-btn:hover,
         .qv-tag-btn:hover {
           border-color: hsl(38, 85%, 55%) !important;
-          background: hsl(252, 18%, 15%) !important;
+          background: hsl(252, 18%, 17%) !important;
+        }
+        .qv-primary-btn:hover {
+          background: hsl(38, 92%, 62%) !important;
         }
         .qv-interactive-card:active,
         .qv-nav-link:active,
@@ -1282,52 +1446,37 @@ const QuickViewPortfolio = ({ onBackToWorld }: QuickViewPortfolioProps) => {
         .qv-media-btn:hover img {
           transform: scale(1.015);
         }
-        .qv-focus-section:focus-visible,
-        #quick-view-page a:focus-visible,
-        #quick-view-page button:focus-visible,
-        #quick-view-page input:focus-visible {
-          outline: 2px solid hsl(38, 85%, 55%);
-          outline-offset: 2px;
-        }
-        @media (max-width: 1260px) {
-          .qv-header-inner {
-            padding-left: 112px !important;
-          }
-        }
-        @media (max-width: 480px) {
-          .qv-header-inner {
-            padding-left: 90px !important;
-          }
-        }
         @media print {
-          #bgm-toggle,
-          .qv-no-print {
+          .qv-no-print,
+          .qv-skip-link,
+          .qv-sticky-nav {
             display: none !important;
           }
-          html, body, #root, #quick-view-page {
+          #quick-view-page {
             position: static !important;
             height: auto !important;
             overflow: visible !important;
             background: #ffffff !important;
             color: #111111 !important;
           }
-          .qv-sticky-header {
-            position: static !important;
-            background: #ffffff !important;
-            border-bottom: 1px solid #cccccc !important;
+          #quick-view-page * {
+            color: #111111 !important;
+            background: transparent !important;
+            box-shadow: none !important;
+            text-shadow: none !important;
           }
-          .qv-header-inner {
-            padding-left: 16px !important;
+          .qv-top-header {
+            border-bottom: 1px solid #cccccc !important;
           }
           #quick-view-page section,
           #quick-view-page article,
           #quick-view-page figure,
-          #quick-view-page li,
-          #quick-view-page a {
-            background: #ffffff !important;
-            color: #111111 !important;
+          #quick-view-page li {
             border-color: #cccccc !important;
             break-inside: avoid;
+          }
+          #quick-view-page a {
+            text-decoration: underline !important;
           }
         }
       `}</style>

@@ -225,7 +225,7 @@ export const certificates: CertificateItem[] = [
     summary:
       "Validated competency in Google Gemini AI workflows, prompt engineering, and responsible generative AI integration.",
     verifyUrl:
-      "https://www.linkedin.com/in/shealtiel-john-paul-masangkay-251190358",
+      "https://www.linkedin.com/in/shealtiel-john-paul-masangkay-251190358/details/certifications/",
   },
   {
     name: "Hour of Code (Minecraft)",
@@ -236,7 +236,7 @@ export const certificates: CertificateItem[] = [
     summary:
       "Completed algorithmic problem-solving, control-flow automation, and computational logic challenges via Microsoft Education.",
     verifyUrl:
-      "https://www.linkedin.com/in/shealtiel-john-paul-masangkay-251190358",
+      "https://www.linkedin.com/in/shealtiel-john-paul-masangkay-251190358/details/certifications/",
   },
   {
     name: "Trademark Awareness Session",
@@ -247,7 +247,7 @@ export const certificates: CertificateItem[] = [
     summary:
       "Trained on intellectual property fundamentals, software/brand trademark protection, and innovation compliance with Ateneo IPO.",
     verifyUrl:
-      "https://www.linkedin.com/in/shealtiel-john-paul-masangkay-251190358",
+      "https://www.linkedin.com/in/shealtiel-john-paul-masangkay-251190358/details/certifications/",
   },
 ];
 

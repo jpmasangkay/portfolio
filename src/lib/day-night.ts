@@ -40,10 +40,10 @@ export function computeDayNightState(cyclePhase: number, nightPinned: boolean): 
       label: "Midnight",
       emoji: "🌙",
       lanternFactor: 1,
-      ambientIntensity: 0.95,
-      dirIntensity: 1.75,
-      dirColorHex: 0xaabbe8,
-      skyTintHex: 0x161932,
+      ambientIntensity: 1.38,
+      dirIntensity: 2.05,
+      dirColorHex: 0xd0e2ff,
+      skyTintHex: 0x161b36,
       sunHeight: 35,
     };
   }
@@ -68,9 +68,9 @@ export function computeDayNightState(cyclePhase: number, nightPinned: boolean): 
     emoji = "🌇";
   }
 
-  const baseSky = lerpHex(0x161932, 0x3b4d78, dayFactor);
+  const baseSky = lerpHex(0x161b36, 0x3b4d78, dayFactor);
   const skyTintHex = lerpHex(baseSky, 0x3d2842, twilightFactor * 0.45);
-  const baseDir = lerpHex(0xaabbe8, 0xfff1d6, dayFactor);
+  const baseDir = lerpHex(0xd0e2ff, 0xfff1d6, dayFactor);
   const dirColorHex = lerpHex(baseDir, 0xffaa66, twilightFactor * 0.55);
 
   return {
@@ -78,8 +78,8 @@ export function computeDayNightState(cyclePhase: number, nightPinned: boolean): 
     label,
     emoji,
     lanternFactor,
-    ambientIntensity: lerp(0.95, 1.35, dayFactor),
-    dirIntensity: lerp(1.75, 2.25, dayFactor),
+    ambientIntensity: lerp(1.38, 1.68, dayFactor),
+    dirIntensity: lerp(2.05, 2.38, dayFactor),
     dirColorHex,
     skyTintHex,
     sunHeight: lerp(34, 46, dayFactor),

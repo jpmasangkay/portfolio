@@ -42,6 +42,11 @@ import {
   markDynamicSubtree,
   markSharedDynamicMaterial,
 } from "@/lib/static-batcher";
+import {
+  BUILDING_WORLD_LABELS,
+  createWorldLabelSprite,
+  type LabelSpriteResult,
+} from "@/lib/world-labels";
 
 export interface InteriorActionPrompt {
   id: string;
@@ -64,6 +69,7 @@ interface TownWorldProps {
   onNearInteriorAction?: (action: InteriorActionPrompt | null) => void;
   onTimeInfoChange?: (info: { label: DayNightState["label"]; emoji: string; raining: boolean }) => void;
   onFirstFrame?: () => void;
+  onWebGLError?: (reason: string) => void;
   foundSecrets?: ReadonlySet<string>;
   cloakEquipped?: boolean;
   nightPinned?: boolean;
@@ -83,16 +89,16 @@ const PIXEL_SCALE = 3; // render at 1/3 resolution for pixel art
 const DAY_CYCLE_DURATION_SEC = 180;
 
 const TAVERN_INTERIOR_BOUNDS: WorldBounds = {
-  minX: -4.2,
-  maxX: 4.2,
-  minZ: 68.8,
-  maxZ: 75.8,
+  minX: -3.9,
+  maxX: 3.9,
+  minZ: 68.9,
+  maxZ: 75.0,
 };
 const WIZARD_INTERIOR_BOUNDS: WorldBounds = {
-  minX: 27.8,
-  maxX: 36.2,
-  minZ: 68.8,
-  maxZ: 75.8,
+  minX: 28.1,
+  maxX: 35.9,
+  minZ: 68.9,
+  maxZ: 75.0,
 };
 
 const TownWorld = ({
@@ -108,6 +114,7 @@ const TownWorld = ({
   onNearInteriorAction,
   onTimeInfoChange,
   onFirstFrame,
+  onWebGLError,
   foundSecrets,
   cloakEquipped = false,
   nightPinned = true,
@@ -130,6 +137,7 @@ const TownWorld = ({
   const enterInteriorFnRef = useRef<((id: InteriorId) => void) | null>(null);
   const syncQualityFnRef = useRef<((low: boolean) => void) | null>(null);
   const suppressQualityFnRef = useRef<((seconds: number) => void) | null>(null);
+  const syncLoopFnRef = useRef<(() => void) | null>(null);
   const animFrameRef = useRef<number>(0);
   const modalOpenRef = useRef(modalOpen || paused);
   const pausedRef = useRef(paused);
@@ -147,6 +155,8 @@ const TownWorld = ({
   const onNearInteriorActionRef = useRef(onNearInteriorAction);
   const onTimeInfoChangeRef = useRef(onTimeInfoChange);
   const onFirstFrameRef = useRef(onFirstFrame);
+  const onWebGLErrorRef = useRef(onWebGLError);
+  const onInteractRef = useRef(onInteract);
 
   useEffect(() => {
     onPlayerPosChangeRef.current = onPlayerPosChange;
@@ -159,6 +169,8 @@ const TownWorld = ({
     onNearInteriorActionRef.current = onNearInteriorAction;
     onTimeInfoChangeRef.current = onTimeInfoChange;
     onFirstFrameRef.current = onFirstFrame;
+    onWebGLErrorRef.current = onWebGLError;
+    onInteractRef.current = onInteract;
   }, [
     onPlayerPosChange,
     onTalkVillager,
@@ -170,6 +182,8 @@ const TownWorld = ({
     onNearInteriorAction,
     onTimeInfoChange,
     onFirstFrame,
+    onWebGLError,
+    onInteract,
   ]);
 
   useEffect(() => {
@@ -197,7 +211,7 @@ const TownWorld = ({
     }
   }, [exitInteriorSignal]);
 
-  // Keep modalOpen / paused ref in sync, release held inputs, and suppress quality monitor across modal/pause transitions
+  // Keep modalOpen / paused ref in sync, release held inputs, pause RAF loop, and suppress quality monitor on resume
   useEffect(() => {
     const nextSuspended = modalOpen || paused;
     const wasSuspended = modalOpenRef.current;
@@ -209,6 +223,7 @@ const TownWorld = ({
     } else if (wasSuspended) {
       suppressQualityFnRef.current?.(0.8);
     }
+    syncLoopFnRef.current?.();
   }, [modalOpen, paused]);
 
   const handleInteract = useCallback(() => {
@@ -280,24 +295,34 @@ const TownWorld = ({
       setSplashProgress(0.24);
 
       // ====== RENDERER (low res for pixel art) ======
-      const renderer = new THREE.WebGLRenderer({ antialias: false });
+      const renderer = new THREE.WebGLRenderer({
+        antialias: false,
+        powerPreference: "high-performance",
+      });
       // Skip synchronous shader infoLog queries in production builds to avoid main-thread stalls.
       renderer.debug.checkShaderErrors = !import.meta.env.PROD;
-      const pixelW = Math.floor(window.innerWidth / PIXEL_SCALE);
-      const pixelH = Math.floor(window.innerHeight / PIXEL_SCALE);
-      renderer.setSize(window.innerWidth, window.innerHeight);
-      renderer.setPixelRatio(1);
+      const initW = Math.max(1, container.clientWidth || window.innerWidth);
+      const initH = Math.max(1, container.clientHeight || window.innerHeight);
+      const pixelW = Math.max(160, Math.floor(initW / PIXEL_SCALE));
+      const pixelH = Math.max(120, Math.floor(initH / PIXEL_SCALE));
+      renderer.setSize(initW, initH);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
       renderer.shadowMap.enabled = true;
       renderer.shadowMap.type = THREE.BasicShadowMap; // hard pixel shadows
       renderer.toneMapping = THREE.NoToneMapping;
+      renderer.autoClear = false;
       renderer.domElement.style.imageRendering = "pixelated";
       container.appendChild(renderer.domElement);
 
-      // Render target for pixel art look
+      // Render target for pixel art look (use HalfFloat when supported to prevent 8-bit linear black-crush)
+      const useHalfFloat =
+        renderer.capabilities.isWebGL2 &&
+        Boolean(renderer.extensions.get("EXT_color_buffer_float") || renderer.extensions.get("EXT_color_buffer_half_float"));
       const renderTarget = new THREE.WebGLRenderTarget(pixelW, pixelH, {
         minFilter: THREE.NearestFilter,
         magFilter: THREE.NearestFilter,
         format: THREE.RGBAFormat,
+        type: useHalfFloat ? THREE.HalfFloatType : THREE.UnsignedByteType,
       });
 
       // Screen quad to display pixelated render
@@ -306,6 +331,15 @@ const TownWorld = ({
       const screenMat = new THREE.MeshBasicMaterial({ map: renderTarget.texture });
       const screenQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), screenMat);
       screenScene.add(screenQuad);
+
+      // Full-resolution overlay scene for razor-sharp floating building labels & walk target
+      const labelScene = new THREE.Scene();
+      const outdoorLabelsGroup = new THREE.Group();
+      const tavernLabelsGroup = new THREE.Group();
+      const wizardLabelsGroup = new THREE.Group();
+      tavernLabelsGroup.visible = false;
+      wizardLabelsGroup.visible = false;
+      labelScene.add(outdoorLabelsGroup, tavernLabelsGroup, wizardLabelsGroup);
 
       // ====== SCENE ======
       const scene = new THREE.Scene();
@@ -324,20 +358,24 @@ const TownWorld = ({
           }
           m.dispose();
         };
-        scene.traverse((obj) => {
-          if ("geometry" in obj && obj.geometry && typeof (obj.geometry as THREE.BufferGeometry).dispose === "function") {
-            const geo = obj.geometry as THREE.BufferGeometry;
-            if (!disposedGeos.has(geo)) {
-              disposedGeos.add(geo);
-              geo.dispose();
+        const disposeRoot = (root: THREE.Object3D) => {
+          root.traverse((obj) => {
+            if ("geometry" in obj && obj.geometry && typeof (obj.geometry as THREE.BufferGeometry).dispose === "function") {
+              const geo = obj.geometry as THREE.BufferGeometry;
+              if (!disposedGeos.has(geo)) {
+                disposedGeos.add(geo);
+                geo.dispose();
+              }
             }
-          }
-          if ("material" in obj && obj.material) {
-            const mat = obj.material;
-            if (Array.isArray(mat)) mat.forEach(disposeMat);
-            else disposeMat(mat as THREE.Material);
-          }
-        });
+            if ("material" in obj && obj.material) {
+              const mat = obj.material;
+              if (Array.isArray(mat)) mat.forEach(disposeMat);
+              else disposeMat(mat as THREE.Material);
+            }
+          });
+        };
+        disposeRoot(scene);
+        disposeRoot(labelScene);
         screenQuad.geometry.dispose();
         screenMat.dispose();
         renderTarget.dispose();
@@ -346,22 +384,39 @@ const TownWorld = ({
         }
         renderer.dispose();
       });
-    scene.background = new THREE.Color(0x161932);
-    scene.fog = new THREE.Fog(0x161932, 54, 112);
+    scene.background = new THREE.Color(0x161b36);
+    scene.fog = new THREE.Fog(0x161b36, 30, 56);
 
     // ====== CAMERA (isometric with portrait scaling & opening sweep) ======
-    const frustum = computeOrthoFrustum(window.innerWidth, window.innerHeight, 12);
+    const frustum = computeOrthoFrustum(initW, initH, 12);
     const camera = new THREE.OrthographicCamera(
       frustum.left, frustum.right,
       frustum.top, frustum.bottom,
       0.1, 150
     );
-    const prefersReducedMotion =
-      typeof window !== "undefined" &&
-      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    const reducedMotionMq =
+      typeof window !== "undefined" && typeof window.matchMedia === "function"
+        ? window.matchMedia("(prefers-reduced-motion: reduce)")
+        : null;
+    let reducedMotionActive = Boolean(reducedMotionMq?.matches);
     const SWEEP_DURATION = 1.9;
-    let sweepElapsed = prefersReducedMotion ? SWEEP_DURATION : 0;
-    let sweepDone = Boolean(prefersReducedMotion);
+    let sweepElapsed = reducedMotionActive ? SWEEP_DURATION : 0;
+    let sweepDone = reducedMotionActive;
+    const onReducedMotionChange = (ev: MediaQueryListEvent) => {
+      reducedMotionActive = ev.matches;
+      if (reducedMotionActive) {
+        sweepDone = true;
+      }
+    };
+    if (reducedMotionMq) {
+      if (typeof reducedMotionMq.addEventListener === "function") {
+        reducedMotionMq.addEventListener("change", onReducedMotionChange);
+        cleanups.push(() => reducedMotionMq.removeEventListener("change", onReducedMotionChange));
+      } else if (typeof reducedMotionMq.addListener === "function") {
+        reducedMotionMq.addListener(onReducedMotionChange);
+        cleanups.push(() => reducedMotionMq.removeListener(onReducedMotionChange));
+      }
+    }
     const sweepStartTarget = new THREE.Vector3(0, 0, -4);
     const sweepStartOffset = new THREE.Vector3(18, 22, 15);
     const followOffset = new THREE.Vector3(15, 18, 15);
@@ -384,17 +439,17 @@ const TownWorld = ({
 
     // ====== GROUND (seamless horizon terrain + blended biome floors) ======
     const outerMeadow = new THREE.Mesh(
-      new THREE.BoxGeometry(240, 0.5, 240),
-      new THREE.MeshLambertMaterial({ color: 0x293e27 })
+      new THREE.BoxGeometry(260, 0.5, 260),
+      new THREE.MeshLambertMaterial({ color: 0x2b4129 })
     );
     outerMeadow.position.y = -0.28;
     outerMeadow.receiveShadow = true;
     scene.add(outerMeadow);
 
-    // Base dark earth terrace
+    // Base dark earth terrace (blends cleanly with outerMeadow with zero hard slab seam)
     const groundBase = new THREE.Mesh(
-      new THREE.BoxGeometry(110, 0.45, 110),
-      new THREE.MeshLambertMaterial({ color: 0x2c4228 })
+      new THREE.BoxGeometry(160, 0.45, 160),
+      new THREE.MeshLambertMaterial({ color: 0x2b4129 })
     );
     groundBase.position.y = -0.25;
     groundBase.receiveShadow = true;
@@ -407,19 +462,19 @@ const TownWorld = ({
 
     // Zone 1 Ground: Whispering Forest (West — wide seamless canopy floor)
     const forestFloor = new THREE.Mesh(
-      new THREE.BoxGeometry(64, 0.46, 96),
+      new THREE.BoxGeometry(90, 0.46, 180),
       new THREE.MeshLambertMaterial({ color: 0x27402a })
     );
-    forestFloor.position.set(-50, -0.235, -4);
+    forestFloor.position.set(-63, -0.235, -4);
     forestFloor.receiveShadow = true;
     scene.add(forestFloor);
 
     // Zone 2 Ground: Moonlit Lakeside Shore (East — wide seamless shore floor)
     const shoreFloor = new THREE.Mesh(
-      new THREE.BoxGeometry(64, 0.46, 96),
-      new THREE.MeshLambertMaterial({ color: 0x314a32 })
+      new THREE.BoxGeometry(90, 0.46, 180),
+      new THREE.MeshLambertMaterial({ color: 0x2f4830 })
     );
-    shoreFloor.position.set(50, -0.235, -4);
+    shoreFloor.position.set(63, -0.235, -4);
     shoreFloor.receiveShadow = true;
     scene.add(shoreFloor);
 
@@ -440,12 +495,12 @@ const TownWorld = ({
         scene.add(rail);
       }
     }
-    // Rocky stone cliff base so the northern plateau clearly reads as an elevated 3D cliff
+    // Rocky stone cliff base aligned cleanly with northern perimeter (z in [-34.6, -22.2])
     const hilltopCliffBase = new THREE.Mesh(
-      new THREE.BoxGeometry(26.4, 0.72, 14.4),
+      new THREE.BoxGeometry(26.4, 0.72, 12.4),
       cliffFaceMat
     );
-    hilltopCliffBase.position.set(0, 0.24, -29.5);
+    hilltopCliffBase.position.set(0, 0.24, -28.4);
     hilltopCliffBase.castShadow = true;
     hilltopCliffBase.receiveShadow = true;
     scene.add(hilltopCliffBase);
@@ -456,12 +511,12 @@ const TownWorld = ({
       buttress.castShadow = true;
       scene.add(buttress);
     }
-    // Grassy plateau top layer
+    // Grassy plateau top layer aligned to walkable bounds
     const hilltopPlateau = new THREE.Mesh(
-      new THREE.BoxGeometry(25.6, 0.12, 13.6),
-      new THREE.MeshLambertMaterial({ color: 0x354a35 })
+      new THREE.BoxGeometry(25.6, 0.12, 11.6),
+      new THREE.MeshLambertMaterial({ color: 0x374e37 })
     );
-    hilltopPlateau.position.set(0, 0.56, -29.5);
+    hilltopPlateau.position.set(0, 0.56, -28.4);
     hilltopPlateau.receiveShadow = true;
     scene.add(hilltopPlateau);
 
@@ -570,8 +625,28 @@ const TownWorld = ({
     addCobblePath(-4.75, 8, 6.5, 3);
     // Branch to noticeboard
     addCobblePath(4.75, 8, 6.5, 3);
-    // Branch to Town Exit (from East Gate avenue north to Exit front door at z=-8.8)
-    addCobblePath(10, -8.2, 2.6, 1.8);
+    // Continuous north walkway from East Gate avenue up to Town Exit doorstep (z=-8.5)
+    addCobblePath(13.3, -4.4, 2.2, 10.6);
+    addCobblePath(11.3, -8.4, 4.4, 2.2);
+
+    // Scenic South Trailhead Timber Arch & Road Boundary at z=21.6 (replaces invisible mid-road stop)
+    const trailArchMat = new THREE.MeshLambertMaterial({ color: 0x5c3e26 });
+    const trailPostL = new THREE.Mesh(new THREE.BoxGeometry(0.26, 2.6, 0.26), trailArchMat);
+    trailPostL.position.set(-1.9, 1.3, 21.6);
+    trailPostL.castShadow = true;
+    scene.add(trailPostL);
+    const trailPostR = new THREE.Mesh(new THREE.BoxGeometry(0.26, 2.6, 0.26), trailArchMat);
+    trailPostR.position.set(1.9, 1.3, 21.6);
+    trailPostR.castShadow = true;
+    scene.add(trailPostR);
+    const trailBeam = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.26, 0.3), trailArchMat);
+    trailBeam.position.set(0, 2.65, 21.6);
+    trailBeam.castShadow = true;
+    scene.add(trailBeam);
+    // Low timber toll rail across south trailhead visually marking the realm edge
+    const trailGateBar = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.12, 0.12), trailArchMat);
+    trailGateBar.position.set(0, 0.78, 21.6);
+    scene.add(trailGateBar);
 
     // Extra loose road cobbles
     for (let i = 0; i < 30; i++) {
@@ -768,7 +843,15 @@ const TownWorld = ({
       }
     }
 
-    // ====== FENCE LINES ======
+    // ====== COLLIDERS & FENCE LINES ======
+    const colliders: ColliderBox[] = [];
+    const addCollider = (minX: number, maxX: number, minZ: number, maxZ: number, label: string) => {
+      colliders.push({ minX, maxX, minZ, maxZ, label });
+    };
+    // Solid stair balustrades so players cannot walk sideways off the Hilltop steps
+    addCollider(-2.65, -2.15, -22.6, -18.4, "hill-stair-rail-w");
+    addCollider(2.15, 2.65, -22.6, -18.4, "hill-stair-rail-e");
+
     const fenceMat = new THREE.MeshLambertMaterial({ color: 0x5a4030 });
     const addFence = (x1: number, z1: number, x2: number, z2: number, count: number) => {
       const dx = (x2 - x1) / count;
@@ -788,6 +871,13 @@ const TownWorld = ({
         rail.rotation.y = angle;
         scene.add(rail);
       }
+      addCollider(
+        Math.min(x1, x2) - 0.14,
+        Math.max(x1, x2) + 0.14,
+        Math.min(z1, z2) - 0.14,
+        Math.max(z1, z2) + 0.14,
+        "fence"
+      );
     };
     // Fence around garden
     addFence(-14.6, 3.8, -14.6, 6.2, 4);
@@ -803,10 +893,8 @@ const TownWorld = ({
     if (disposed) return;
 
     // ====== BUILD BUILDINGS ======
-    const colliders: ColliderBox[] = [];
-    const addCollider = (minX: number, maxX: number, minZ: number, maxZ: number, label?: string) => {
-      colliders.push({ minX, maxX, minZ, maxZ, label });
-    };
+    const clickableBuildingMeshes: THREE.Object3D[] = [];
+    const buildingLabelMap = new Map<BuildingId, LabelSpriteResult>();
     const beacons: { mesh: THREE.Mesh; glow: THREE.Mesh; baseY: number }[] = [];
 
     for (let bIdx = 0; bIdx < BUILDINGS.length; bIdx++) {
@@ -1130,13 +1218,21 @@ const TownWorld = ({
           pillar.position.set(pp * (b.w / 2 + 0.3), b.h * 0.3, b.d / 2 + 1.3);
           group.add(pillar);
         }
-        // Railing between pillars
-        const railing = new THREE.Mesh(
-          new THREE.BoxGeometry(b.w + 0.8, 0.06, 0.06),
-          new THREE.MeshLambertMaterial({ color: 0x5a4030 })
-        );
-        railing.position.set(0, 0.6, b.d / 2 + 1.3);
-        group.add(railing);
+        // Split porch railings flanking an open 2.0-unit center doorway entrance
+        for (const side of [-1, 1]) {
+          const railing = new THREE.Mesh(
+            new THREE.BoxGeometry(1.75, 0.08, 0.08),
+            new THREE.MeshLambertMaterial({ color: 0x5a4030 })
+          );
+          railing.position.set(side * 1.92, 0.6, b.d / 2 + 1.3);
+          group.add(railing);
+          const railPost = new THREE.Mesh(
+            new THREE.BoxGeometry(0.12, 0.65, 0.12),
+            new THREE.MeshLambertMaterial({ color: 0x5a4030 })
+          );
+          railPost.position.set(side * 1.05, 0.325, b.d / 2 + 1.3);
+          group.add(railPost);
+        }
         // Tankard emblem on sign
         const tankard = new THREE.Mesh(
           new THREE.CylinderGeometry(0.12, 0.1, 0.2, 6),
@@ -1370,7 +1466,7 @@ const TownWorld = ({
 
       beacons.push({ mesh: beacon, glow, baseY: beaconBaseY });
 
-      // Small sign post at building entrance
+      // Small sign post tucked cleanly beside each building entrance (never inside roads or walls)
       const signPostMat = new THREE.MeshLambertMaterial({ color: 0x4a3020 });
       const signBoardMat = new THREE.MeshLambertMaterial({ color: 0x5a4030 });
       const entranceSign = new THREE.Group();
@@ -1380,13 +1476,48 @@ const TownWorld = ({
       const sBoard = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.4, 0.06), signBoardMat);
       sBoard.position.y = 1.7;
       entranceSign.add(sBoard);
-      // Colored stripe on sign matching beacon
       const stripeMat = new THREE.MeshBasicMaterial({ color: beaconColor });
       const stripe = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.06, 0.07), stripeMat);
       stripe.position.y = 1.55;
       entranceSign.add(stripe);
-      entranceSign.position.set(b.x + b.w / 2 + 0.8, 0, b.z + b.d / 2);
+      const signOverrides: Partial<Record<BuildingId, [number, number]>> = {
+        gate: [-2.2, 12.6],
+        tavern: [-10.9, 10.9],
+        gallery: [6.4, 2.3],
+        forge: [-11.3, 0.3],
+        exit: [8.1, -8.8],
+      };
+      const [signX, signZ] = signOverrides[b.id] ?? [b.x + b.w / 2 + 0.8, b.z + b.d / 2];
+      entranceSign.position.set(signX, 0, signZ);
       scene.add(entranceSign);
+
+      // Invisible clickable hitbox wrapping each building for direct mouse/tap inspection
+      const hitGeo = new THREE.BoxGeometry(b.w + 1.2, b.h + b.roofH + 2.0, b.d + 1.2);
+      const hitMat = new THREE.MeshBasicMaterial({ visible: false });
+      const hitMesh = new THREE.Mesh(hitGeo, hitMat);
+      hitMesh.position.set(b.x, (b.h + b.roofH + 2.0) * 0.5, b.z);
+      hitMesh.userData = { clickBuildingId: b.id };
+      markDynamicSubtree(hitMesh);
+      scene.add(hitMesh);
+      clickableBuildingMeshes.push(hitMesh);
+
+      // Razor-sharp full-resolution floating world label above each building
+      const labelMeta = BUILDING_WORLD_LABELS[b.id];
+      const labelSprite = createWorldLabelSprite({
+        emoji: labelMeta.emoji,
+        title: labelMeta.title,
+        subtitle: labelMeta.subtitle,
+        accentHex: labelMeta.accentHex,
+        worldScale: 0.96,
+      });
+      // Cap Wizard's Tower label Y so it stays cleanly framed below top HUD header on desktop & mobile
+      const labelY = b.id === "wizard" ? 7.6 : Math.min(b.h + b.roofH + 2.35, 8.6);
+      const labelZ = b.id === "wizard" ? b.z + 1.2 : b.z;
+      labelSprite.sprite.position.set(b.x, labelY, labelZ);
+      labelSprite.sprite.userData = { clickBuildingId: b.id };
+      outdoorLabelsGroup.add(labelSprite.sprite);
+      buildingLabelMap.set(b.id, labelSprite);
+      clickableBuildingMeshes.push(labelSprite.sprite);
 
       if (bIdx === 3) {
         setSplashProgress(0.45);
@@ -1429,7 +1560,7 @@ const TownWorld = ({
     };
 
     // ====== OAK TREE (rounded, layered canopy) ======
-    const addOak = (x: number, z: number, h: number = 3) => {
+    const addOak = (x: number, z: number, h: number = 3, baseY: number = 0) => {
       const tGroup = new THREE.Group();
       // Trunk with bark detail
       const trunk = new THREE.Mesh(new THREE.BoxGeometry(0.6, h, 0.6), new THREE.MeshLambertMaterial({ color: 0x5a3a1a }));
@@ -1469,7 +1600,7 @@ const TownWorld = ({
         branch.rotation.z = b === 0 ? -0.4 : 0.4;
         tGroup.add(branch);
       }
-      tGroup.position.set(x, 0, z);
+      tGroup.position.set(x, baseY, z);
       scene.add(tGroup);
       addCollider(x - 0.5, x + 0.5, z - 0.5, z + 0.5, "oak");
       // Undergrowth
@@ -1478,13 +1609,13 @@ const TownWorld = ({
           new THREE.BoxGeometry(0.4 + Math.random() * 0.3, 0.25, 0.4 + Math.random() * 0.3),
           new THREE.MeshLambertMaterial({ color: [0x3a6a28, 0x4a7a38, 0x2a5a1a][ug] })
         );
-        ugBush.position.set(x + (Math.random() - 0.5) * 1.5, 0.12, z + (Math.random() - 0.5) * 1.5);
+        ugBush.position.set(x + (Math.random() - 0.5) * 1.5, baseY + 0.12, z + (Math.random() - 0.5) * 1.5);
         scene.add(ugBush);
       }
     };
 
     // ====== PINE TREE (conical, tiered) ======
-    const addPine = (x: number, z: number, h: number = 3.5) => {
+    const addPine = (x: number, z: number, h: number = 3.5, baseY: number = 0) => {
       const tGroup = new THREE.Group();
       // Thin trunk
       const trunk = new THREE.Mesh(new THREE.BoxGeometry(0.3, h, 0.3), new THREE.MeshLambertMaterial({ color: 0x4a3018 }));
@@ -1506,7 +1637,7 @@ const TownWorld = ({
         tier.castShadow = true;
         tGroup.add(tier);
       }
-      tGroup.position.set(x, 0, z);
+      tGroup.position.set(x, baseY, z);
       scene.add(tGroup);
       addCollider(x - 0.4, x + 0.4, z - 0.4, z + 0.4, "pine");
     };
@@ -1570,27 +1701,32 @@ const TownWorld = ({
     addBirch(16, -8, 2.5);
     addOak(-8, 14, 3);
 
-    // Outer perimeter forest silhouettes & stepped cliff ridges (outside walkable zones to frame every screen edge)
+    // Outer perimeter forest silhouettes & stepped cliff ridges sealing every horizon edge & corner
     const outerTreeSpots: [number, number, "oak" | "pine", number][] = [
-      // South horizon
-      [-32, 24, "pine", 4.6], [-26, 25, "oak", 3.8], [-23, 24, "pine", 4.2], [-18, 26, "oak", 3.4],
-      [-12, 24, "pine", 3.8], [-6, 25, "pine", 4.0], [6, 25, "oak", 3.6], [13, 24, "pine", 4.2],
-      [20, 22, "oak", 3.5], [24, 16, "pine", 4.4], [30, 23, "pine", 4.5], [-15, 31, "pine", 4.5],
-      [14, 30, "oak", 3.8], [-28, 30, "pine", 4.8], [26, 29, "oak", 4.0],
-      // North & North-West / North-East horizon (frames top-left & top-right of isometric view)
+      // South horizon & road approach
+      [-35, 22, "pine", 4.6], [-32, 24, "pine", 4.6], [-26, 25, "oak", 3.8], [-23, 24, "pine", 4.2],
+      [-18, 25, "oak", 3.6], [-12, 24, "pine", 3.9], [-6, 24, "pine", 4.1], [-3.2, 23, "oak", 3.5],
+      [3.4, 23, "pine", 4.0], [6, 24, "oak", 3.7], [13, 24, "pine", 4.2], [20, 22, "oak", 3.6],
+      [24, 16, "pine", 4.4], [27, 21, "pine", 4.5], [31, 23, "pine", 4.6], [35, 22, "oak", 4.1],
+      [-15, 31, "pine", 4.5], [14, 30, "oak", 3.8], [-28, 30, "pine", 4.8], [26, 29, "oak", 4.0],
+      [-38, 28, "pine", 4.9], [36, 28, "pine", 4.7], [0, 32, "pine", 4.5], [-8, 33, "oak", 4.1], [8, 33, "pine", 4.4],
+      // North & North-West / North-East horizon (dense forest ring sealing barren corners)
       [-24, -18, "oak", 3.5], [-18, -24, "pine", 4.4], [-28, -20, "pine", 4.6], [-34, -17, "oak", 3.9],
       [-37, -23, "pine", 4.9], [-31, -27, "oak", 4.1], [-24, -30, "pine", 4.7], [-18, -36, "pine", 4.6],
       [-14, -29, "pine", 4.3], [14, -28, "pine", 4.2], [18, -23, "oak", 3.8], [24, -17, "pine", 4.0],
-      [28, -22, "pine", 4.5], [34, -18, "oak", 3.9], [0, -39, "oak", 4.2], [17, -36, "pine", 4.4],
-      [-8, -38, "pine", 4.7], [9, -38, "pine", 4.5],
-      // West Whispering Forest outer border (dense double-row treeline so top-left never looks empty)
+      [28, -22, "pine", 4.5], [34, -18, "oak", 3.9], [0, -37, "oak", 4.2], [17, -35, "pine", 4.4],
+      [-8, -36, "pine", 4.7], [9, -36, "pine", 4.5], [-29, -35, "pine", 4.8], [-38, -32, "oak", 4.3],
+      [22, -31, "pine", 4.6], [30, -30, "oak", 4.1], [36, -27, "pine", 4.7], [38, -33, "pine", 4.8],
+      [26, -37, "pine", 4.7], [15, -39, "oak", 4.2], [-15, -40, "pine", 4.8], [40, -21, "oak", 4.2],
+      // West Whispering Forest outer border
       [-37, 17, "pine", 4.8], [-39, 12, "oak", 4.1], [-37, 7, "pine", 4.7], [-39, 2, "oak", 4.0],
       [-37, -3, "pine", 4.6], [-39, -8, "oak", 4.2], [-38, -13, "pine", 4.8], [-42, 15, "oak", 4.3],
       [-43, 8, "pine", 5.0], [-42, 0, "pine", 4.8], [-43, -7, "oak", 4.2], [-42, -15, "pine", 4.9],
-      [-45, -21, "pine", 5.1], [-35, 20, "pine", 4.5],
-      // East Moonlit Lakeside outer border
+      [-45, -21, "pine", 5.1], [-35, 20, "pine", 4.5], [-46, 4, "pine", 5.0], [-46, 13, "oak", 4.3],
+      // East Moonlit Lakeside & SE outer border
       [39, -15, "pine", 4.6], [41, -9, "oak", 3.9], [40, -2, "pine", 4.7], [41, 5, "oak", 4.0],
-      [39, 12, "pine", 4.5], [37, 18, "oak", 3.8], [44, -6, "pine", 4.9], [44, 4, "pine", 4.8],
+      [39, 12, "pine", 4.5], [37, 17, "oak", 3.9], [44, -6, "pine", 4.9], [44, 4, "pine", 4.8],
+      [44, 14, "pine", 4.7], [32, 16, "oak", 3.9], [45, -14, "pine", 4.9], [46, 10, "oak", 4.2],
     ];
     outerTreeSpots.forEach(([ox, oz, kind, oh]) => {
       if (kind === "oak") {
@@ -1620,20 +1756,25 @@ const TownWorld = ({
         tier2.rotation.y = Math.PI / 4;
         scene.add(tier2);
       }
+      if (ox >= -36.5 && ox <= 36.5 && oz >= -34.5 && oz <= 22.5) {
+        addCollider(ox - 0.55, ox + 0.55, oz - 0.55, oz + 0.55, "outer-tree");
+      }
     });
 
-    // Stepped voxel cliff ridges & mossy boulders framing the outer northwest, west, and northeast horizon
-    const cliffRockMat = new THREE.MeshLambertMaterial({ color: 0x464a57 });
-    const cliffCapMat = new THREE.MeshLambertMaterial({ color: 0x2f4d2f });
+    // Stepped voxel cliff ridges & mossy boulders framing & sealing outer perimeter borders
+    const cliffRockMat = new THREE.MeshLambertMaterial({ color: 0x4a4f5e });
+    const cliffCapMat = new THREE.MeshLambertMaterial({ color: 0x315031 });
     const outerCliffRidges: [number, number, number, number, number][] = [
       [-40, -18, 6, 1.8, 5],
       [-34, -23, 7, 2.2, 5],
       [-26, -26, 8, 1.9, 5],
       [-41, -4, 4.5, 1.5, 8],
       [-41, 10, 4.5, 1.6, 8],
+      [-37, 21.5, 6, 1.5, 3.6],
       [33, -23, 7, 2.0, 5],
       [25, -26, 7, 1.8, 5],
-      [0, -37.5, 18, 2.1, 4],
+      [36, 19.5, 6.5, 1.6, 4.5],
+      [0, -34.6, 26, 2.1, 3.4],
     ];
     outerCliffRidges.forEach(([cx, cz, cw, ch, cd]) => {
       const rock = new THREE.Mesh(new THREE.BoxGeometry(cw, ch, cd), cliffRockMat);
@@ -1645,6 +1786,14 @@ const TownWorld = ({
       moss.position.set(cx, ch, cz);
       moss.receiveShadow = true;
       scene.add(moss);
+      if (
+        cx + cw / 2 >= -36 &&
+        cx - cw / 2 <= 36 &&
+        cz + cd / 2 >= -34 &&
+        cz - cd / 2 <= 22
+      ) {
+        addCollider(cx - cw / 2, cx + cw / 2, cz - cd / 2, cz + cd / 2, "outer-cliff");
+      }
     });
 
     // Barrels near tavern
@@ -1783,16 +1932,20 @@ const TownWorld = ({
     }
     addWallSegment(-3.5, 16.0, 0.85, 3.2, 2.4);
     addWallSegment(3.5, 16.0, 0.85, 3.2, 2.4);
-    // East wall (open gate gap at z in [-2, 2], extended to z=16.5 so SW/SE corners seal cleanly into corner bastions)
-    for (const z of [-14, -10, -6, 6, 10, 14, 16.5]) {
+    // East wall (sealed continuously into gate pillars at z=±2.8 with zero air gaps)
+    for (const z of [-14, -10, 10, 14, 16.5]) {
       addWallSegment(18, z, 0.85, z === 16.5 ? 2.2 : 4);
     }
+    addWallSegment(18, -5.65, 0.85, 4.8);
+    addWallSegment(18, 5.65, 0.85, 4.8);
     addWallSegment(18, -2.8, 1.3, 1.3, 2.7);
     addWallSegment(18, 2.8, 1.3, 1.3, 2.7);
-    // West wall (open gate gap at z in [-2, 2], extended to z=16.5 so SW/SE corners seal cleanly into corner bastions)
-    for (const z of [-14, -10, -6, 6, 10, 14, 16.5]) {
+    // West wall (sealed continuously into gate pillars at z=±2.8 with zero air gaps)
+    for (const z of [-14, -10, 10, 14, 16.5]) {
       addWallSegment(-18, z, 0.85, z === 16.5 ? 2.2 : 4);
     }
+    addWallSegment(-18, -5.65, 0.85, 4.8);
+    addWallSegment(-18, 5.65, 0.85, 4.8);
     addWallSegment(-18, -2.8, 1.3, 1.3, 2.7);
     addWallSegment(-18, 2.8, 1.3, 1.3, 2.7);
 
@@ -2049,8 +2202,48 @@ const TownWorld = ({
         scene.add(board);
       }
     };
-    addSignpost(0, 8, 0.2);
+    addSignpost(-2.3, 10.7, 0.25);
     addSignpost(3, -3, -0.3);
+
+    // ====== PORTFOLIO STORYTELLING PROPS (Web Dev Terminal Lectern + Blender 3D Wireframe Sculpture) ======
+    // Glowing arcane code-terminal lectern beside Quest Board signaling Full-Stack Web Dev
+    const devDeskBase = new THREE.Mesh(
+      new THREE.BoxGeometry(0.9, 0.85, 0.55),
+      new THREE.MeshLambertMaterial({ color: 0x3b344c })
+    );
+    devDeskBase.position.set(-2.3, 0.425, 3.2);
+    devDeskBase.castShadow = true;
+    scene.add(devDeskBase);
+    const devMonitorFrame = new THREE.Mesh(
+      new THREE.BoxGeometry(0.76, 0.5, 0.1),
+      new THREE.MeshLambertMaterial({ color: 0x222030 })
+    );
+    devMonitorFrame.position.set(-2.3, 1.12, 3.12);
+    scene.add(devMonitorFrame);
+    const devMonitorScreen = new THREE.Mesh(
+      new THREE.BoxGeometry(0.64, 0.38, 0.04),
+      new THREE.MeshBasicMaterial({ color: 0x3ae2b8 })
+    );
+    devMonitorScreen.position.set(-2.3, 1.12, 3.18);
+    scene.add(devMonitorScreen);
+    addCollider(-2.8, -1.8, 2.85, 3.55, "dev-terminal");
+
+    // 3D Wireframe Voxel Cube Pedestal beside The Forge signaling Blender 3D modeling
+    const wirePedestal = new THREE.Mesh(
+      new THREE.BoxGeometry(0.7, 0.65, 0.7),
+      new THREE.MeshLambertMaterial({ color: 0x4b4656 })
+    );
+    wirePedestal.position.set(-6.3, 0.325, -4.2);
+    wirePedestal.castShadow = true;
+    scene.add(wirePedestal);
+    const wireSculpture = new THREE.Mesh(
+      new THREE.BoxGeometry(0.55, 0.55, 0.55),
+      new THREE.MeshBasicMaterial({ color: 0xff8844, wireframe: true })
+    );
+    wireSculpture.position.set(-6.3, 1.05, -4.2);
+    wireSculpture.rotation.set(0.55, 0.78, 0.25);
+    scene.add(wireSculpture);
+    addCollider(-6.75, -5.85, -4.65, -3.75, "forge-3d-pedestal");
 
     // ====== MUSHROOMS (near trees) ======
     const mushroomCapMat = new THREE.MeshLambertMaterial({ color: 0xcc3333 });
@@ -2228,40 +2421,40 @@ const TownWorld = ({
       scene.add(crystal);
       crystals.push(crystal);
     }
-    // Magic circle on ground
-    const magicCircleMat = new THREE.MeshBasicMaterial({ color: 0x6622cc, transparent: true, opacity: 0.2 });
-    const magicCircle = new THREE.Mesh(new THREE.RingGeometry(1.5, 1.7, 16), magicCircleMat);
+    // Magic circle on ground (outer radii wrap visibly around the 3.7x3.7 stone base)
+    const magicCircleMat = new THREE.MeshBasicMaterial({ color: 0x8844ff, transparent: true, opacity: 0.34 });
+    const magicCircle = new THREE.Mesh(new THREE.RingGeometry(2.38, 2.68, 24), magicCircleMat);
     magicCircle.rotation.x = -Math.PI / 2;
-    magicCircle.position.set(0, 0.05, -10);
+    magicCircle.position.set(0, 0.08, -10);
     scene.add(magicCircle);
     // Inner circle
-    const innerCircle = new THREE.Mesh(new THREE.RingGeometry(0.8, 0.95, 12), magicCircleMat);
+    const innerCircle = new THREE.Mesh(new THREE.RingGeometry(1.98, 2.14, 20), magicCircleMat);
     innerCircle.rotation.x = -Math.PI / 2;
-    innerCircle.position.set(0, 0.05, -10);
+    innerCircle.position.set(0, 0.08, -10);
     scene.add(innerCircle);
 
-    // -- GATE: Guard tower extension, steep spire roofs, flag, torches --
+    // -- GATE: Guard tower extension, steep spire roofs, flag, torches (fused cleanly with gate piers) --
     for (let side = -1; side <= 1; side += 2) {
       const tower = new THREE.Mesh(
-        new THREE.BoxGeometry(1.35, 6.6, 1.35),
+        new THREE.BoxGeometry(1.65, 6.6, 1.65),
         new THREE.MeshLambertMaterial({ color: 0x6a6078 })
       );
-      tower.position.set(side * 3.5, 3.3, 14);
+      tower.position.set(side * 3.3, 3.3, 14);
       tower.castShadow = true;
       scene.add(tower);
       // Tower top battlement collar
       const battlement = new THREE.Mesh(
-        new THREE.BoxGeometry(1.6, 0.4, 1.6),
+        new THREE.BoxGeometry(1.85, 0.4, 1.85),
         new THREE.MeshLambertMaterial({ color: 0x564d63 })
       );
-      battlement.position.set(side * 3.5, 6.7, 14);
+      battlement.position.set(side * 3.3, 6.7, 14);
       scene.add(battlement);
       // Steep medieval spire roof on each guard tower
       const spire = new THREE.Mesh(
-        new THREE.ConeGeometry(1.3, 1.8, 4),
+        new THREE.ConeGeometry(1.45, 1.8, 4),
         new THREE.MeshLambertMaterial({ color: 0x6a5545 })
       );
-      spire.position.set(side * 3.5, 7.8, 14);
+      spire.position.set(side * 3.3, 7.8, 14);
       spire.rotation.y = Math.PI / 4;
       spire.castShadow = true;
       scene.add(spire);
@@ -2844,6 +3037,7 @@ const TownWorld = ({
       rune.position.set(rx, sh * 0.58, rz);
       rune.rotation.y = -ang + Math.PI / 2;
       scene.add(rune);
+      addCollider(rx - 0.4, rx + 0.4, rz - 0.4, rz + 0.4, "forest-monolith");
     });
 
     // Fallen mossy log beside the forest trail
@@ -2856,6 +3050,7 @@ const TownWorld = ({
     fallenLog.rotation.y = 0.35;
     fallenLog.castShadow = true;
     scene.add(fallenLog);
+    addCollider(-24.6, -21.8, -3.8, -2.6, "fallen-log");
 
     // Forest trees framing the trail & clearing (leaving trails walkable)
     const forestTrees: [number, number, "oak" | "pine", number][] = [
@@ -2875,8 +3070,12 @@ const TownWorld = ({
     addBush(-29.2, 2.2, 1.0);
     addBush(-23.5, 9.8, 1.1);
     addBush(-31.8, 10.5, 0.95);
-    // Clearing lantern & mushroom ring
+    // Clearing lantern & warm atmospheric light + mushroom ring
     addLanternPost(-24.5, 8.2);
+    const forestLight = new THREE.PointLight(0x66e8d4, 2.2, 16, 1.3);
+    forestLight.position.set(-24.5, 3.2, 8.2);
+    scene.add(forestLight);
+    torchLights.push({ light: forestLight, baseIntensity: 2.2 });
     addMushroom(-29.5, 7.5, 1.1);
     addMushroom(-30.0, 9.8, 0.9);
     addMushroom(-27.2, 11.4, 1.0);
@@ -2981,6 +3180,10 @@ const TownWorld = ({
       }
     }
     addLanternPost(26.0, -1.7);
+    const lakesideLight = new THREE.PointLight(0xffbb66, 2.1, 16, 1.3);
+    lakesideLight.position.set(26.0, 3.2, -1.7);
+    scene.add(lakesideLight);
+    torchLights.push({ light: lakesideLight, baseIntensity: 2.1 });
     addBench(25.2, 3.2, -Math.PI / 2);
     // Moored rowboat on the lakeside
     const lakeBoatGroup = new THREE.Group();
@@ -3072,12 +3275,12 @@ const TownWorld = ({
     hillCampLight.position.set(3.2, 1.6, -26.8);
     scene.add(hillCampLight);
     torchLights.push({ light: hillCampLight, baseIntensity: 2.8 });
-    // Hilltop perimeter pines
-    addPine(-9, -25, 3.8);
-    addPine(9, -25, 3.6);
-    addOak(-9, -32, 3.2);
-    addPine(9, -32, 3.8);
-    // Hilltop cliff colliders & stone rim curbs (only the central staircase |x| <= 2.2 is walkable)
+    // Hilltop perimeter pines seated cleanly atop the y=0.6 plateau
+    addPine(-9, -25, 3.8, 0.6);
+    addPine(9, -25, 3.6, 0.6);
+    addOak(-9, -31.8, 3.2, 0.6);
+    addPine(9, -31.8, 3.8, 0.6);
+    // Hilltop cliff colliders & stone rim curbs (aligned cleanly to plateau z in [-34.2, -22.6])
     const addHillCurb = (cx: number, cz: number, cw: number, cd: number) => {
       const curb = new THREE.Mesh(new THREE.BoxGeometry(cw, 0.28, cd), ruinStoneMat);
       curb.position.set(cx, 0.74, cz);
@@ -3087,12 +3290,13 @@ const TownWorld = ({
     };
     addHillCurb(-7.75, -22.75, 10.9, 0.5);
     addHillCurb(7.75, -22.75, 10.9, 0.5);
-    addHillCurb(-13.0, -29.5, 0.5, 13.8);
-    addHillCurb(13.0, -29.5, 0.5, 13.8);
+    addHillCurb(-13.0, -28.4, 0.5, 11.8);
+    addHillCurb(13.0, -28.4, 0.5, 11.8);
+    addHillCurb(0, -34.0, 26.2, 0.6);
     addCollider(-13.5, -2.2, -23.0, -22.2, "hill-cliff-sw");
     addCollider(2.2, 13.5, -23.0, -22.2, "hill-cliff-se");
-    addCollider(-13.5, -12.7, -36.5, -22.2, "hill-cliff-w");
-    addCollider(12.7, 13.5, -36.5, -22.2, "hill-cliff-e");
+    addCollider(-13.5, -12.7, -34.5, -22.2, "hill-cliff-w");
+    addCollider(12.7, 13.5, -34.5, -22.2, "hill-cliff-e");
 
     setSplashProgress(0.75);
     await yieldTask();
@@ -3291,9 +3495,23 @@ const TownWorld = ({
     playerGroup.add(eyeR);
 
     // Personal subtle rim light so player always remains legible in dark shadows
-    const playerRimLight = new THREE.PointLight(0xdce6ff, 1.35, 5.5, 1.4);
+    const playerRimLight = new THREE.PointLight(0xdce6ff, 1.55, 6.2, 1.35);
     playerRimLight.position.set(0.4, 2.3, 0.5);
     playerGroup.add(playerRimLight);
+
+    // GPU-native golden X-ray silhouette: draws ONLY when player is occluded behind tall walls/towers
+    const silhouetteMat = new THREE.MeshBasicMaterial({
+      color: 0xf4c855,
+      transparent: true,
+      opacity: 0.42,
+      depthTest: true,
+      depthWrite: false,
+      depthFunc: THREE.GreaterDepth,
+    });
+    const silhouetteBody = new THREE.Mesh(new THREE.BoxGeometry(0.68, 1.65, 0.52), silhouetteMat);
+    silhouetteBody.position.set(0, 0.92, 0);
+    silhouetteBody.renderOrder = 25;
+    playerGroup.add(silhouetteBody);
 
     playerGroup.position.copy(playerPosRef.current);
     playerGroup.castShadow = true;
@@ -3480,12 +3698,52 @@ const TownWorld = ({
         new THREE.BoxGeometry(1.8, 0.06, 1.0),
         new THREE.MeshBasicMaterial({ color: 0xf0c248 })
       );
-      exitMat.position.set(cx, 0.03, cz + 3.2);
+      exitMat.position.set(cx, 0.03, cz + 3.0);
       roomGroup.add(exitMat);
+
+      // Clear wooden threshold posts framing the south exit doorway
+      const doorFrameMat = new THREE.MeshLambertMaterial({ color: 0x5c3e26 });
+      for (const side of [-1, 1]) {
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.22, 1.25, 0.22), doorFrameMat);
+        post.position.set(cx + side * 1.05, 0.625, cz + 3.55);
+        roomGroup.add(post);
+      }
+
+      // Soft warm SE bounce fill inside cutaway room so left wall never black-crushes
+      const roomBounceLight = new THREE.PointLight(0xc8bae8, 2.2, 16, 1.1);
+      roomBounceLight.position.set(cx + 3.4, 3.6, cz + 3.0);
+      roomGroup.add(roomBounceLight);
     };
 
+    const clickableInteriorMeshes: THREE.Object3D[] = [];
+
     // --- 1) The Tavern Interior centered at (0, 0, 72) ---
-    buildInteriorShell(tavernRoomGroup, 0, 72, 0x5c3c24, 0x6f4b2f, 0x4b311d, 0x7b2d2d);
+    buildInteriorShell(tavernRoomGroup, 0, 72, 0x5c3c24, 0x6f4b2f, 0x5d4129, 0x7b2d2d);
+    const tavernHearthLight = new THREE.PointLight(0xff9a44, 4.4, 15, 1.2);
+    tavernHearthLight.position.set(-2.4, 2.2, 71.2);
+    tavernRoomGroup.add(tavernHearthLight);
+
+    const tavernDossierLabel = createWorldLabelSprite({
+      emoji: "📖",
+      title: "Open Bio & Experience",
+      accentHex: "#ff9944",
+      worldScale: 0.72,
+    });
+    tavernDossierLabel.sprite.position.set(-2.0, 2.35, 70.1);
+    tavernDossierLabel.sprite.userData = { clickInteriorAction: "tavern" };
+    tavernLabelsGroup.add(tavernDossierLabel.sprite);
+    clickableInteriorMeshes.push(tavernDossierLabel.sprite);
+
+    const tavernExitLabel = createWorldLabelSprite({
+      emoji: "🚪",
+      title: "Exit to Town",
+      accentHex: "#f0c248",
+      worldScale: 0.62,
+    });
+    tavernExitLabel.sprite.position.set(0, 1.65, 75.0);
+    tavernExitLabel.sprite.userData = { clickInteriorAction: "exit" };
+    tavernLabelsGroup.add(tavernExitLabel.sprite);
+    clickableInteriorMeshes.push(tavernExitLabel.sprite);
     const barCounter = new THREE.Mesh(
       new THREE.BoxGeometry(3.6, 1.1, 1.0),
       new THREE.MeshLambertMaterial({ color: 0x3b2414 })
@@ -3558,7 +3816,32 @@ const TownWorld = ({
     tavernInteriorColliders.push({ minX: -4.4, maxX: -3.4, minZ: 71.7, maxZ: 72.7, label: "tavern-hearth" });
 
     // --- 2) Wizard's Tower Interior centered at (32, 0, 72) ---
-    buildInteriorShell(wizardRoomGroup, 32, 72, 0x2b2844, 0x3f3660, 0x2e2748, 0x3c527a);
+    buildInteriorShell(wizardRoomGroup, 32, 72, 0x2f2b4b, 0x463d6b, 0x3b335c, 0x3c527a);
+    const wizardOrbLight = new THREE.PointLight(0xb288ff, 4.2, 15, 1.2);
+    wizardOrbLight.position.set(32, 2.5, 70.4);
+    wizardRoomGroup.add(wizardOrbLight);
+
+    const wizardTomeLabel = createWorldLabelSprite({
+      emoji: "🔮",
+      title: "Open Skills & Stack",
+      accentHex: "#bb88ff",
+      worldScale: 0.72,
+    });
+    wizardTomeLabel.sprite.position.set(32, 2.85, 70.2);
+    wizardTomeLabel.sprite.userData = { clickInteriorAction: "wizard" };
+    wizardLabelsGroup.add(wizardTomeLabel.sprite);
+    clickableInteriorMeshes.push(wizardTomeLabel.sprite);
+
+    const wizardExitLabel = createWorldLabelSprite({
+      emoji: "🚪",
+      title: "Exit to Town",
+      accentHex: "#f0c248",
+      worldScale: 0.62,
+    });
+    wizardExitLabel.sprite.position.set(32, 1.65, 75.0);
+    wizardExitLabel.sprite.userData = { clickInteriorAction: "exit" };
+    wizardLabelsGroup.add(wizardExitLabel.sprite);
+    clickableInteriorMeshes.push(wizardExitLabel.sprite);
     const orbPedestal = new THREE.Mesh(
       new THREE.CylinderGeometry(0.55, 0.7, 1.1, 8),
       new THREE.MeshLambertMaterial({ color: 0x4b446e })
@@ -3631,35 +3914,34 @@ const TownWorld = ({
     rainPoints.visible = false;
     scene.add(rainPoints);
 
-    // ====== LIGHTING (high-contrast moonlit night mood) ======
-    // Ambient — low enough to keep crisp face/shadow contrast while preserving night readability
-    const ambient = new THREE.AmbientLight(0x5a6cb2, 0.95);
+    // ====== LIGHTING (high-readability moonlit night mood calibrated for office monitors) ======
+    const ambient = new THREE.AmbientLight(0x7688d0, 1.38);
     scene.add(ambient);
 
-    // Moonlight — crisp cool key light separating roof planes from facades
-    const moon = new THREE.DirectionalLight(0xcbe0ff, 1.75);
-    moon.position.set(-12, 24, 10);
+    // Moonlight — crisp cool key light with widened shadow coverage across town & outskirts
+    const moon = new THREE.DirectionalLight(0xd0e2ff, 2.05);
+    moon.position.set(-14, 30, 12);
     moon.castShadow = true;
     moon.shadow.mapSize.width = 1024;
     moon.shadow.mapSize.height = 1024;
     moon.shadow.camera.near = 0.5;
-    moon.shadow.camera.far = 65;
-    moon.shadow.camera.left = -28;
-    moon.shadow.camera.right = 28;
-    moon.shadow.camera.top = 28;
-    moon.shadow.camera.bottom = -28;
+    moon.shadow.camera.far = 85;
+    moon.shadow.camera.left = -36;
+    moon.shadow.camera.right = 36;
+    moon.shadow.camera.top = 36;
+    moon.shadow.camera.bottom = -36;
     scene.add(moon);
 
-    // Secondary fill light from opposite side
-    const fill = new THREE.DirectionalLight(0x8878c8, 0.6);
-    fill.position.set(12, 12, 10);
+    // Warm SE camera-side fill so East walls, doorways, and characters stay crisp without black-crush
+    const fill = new THREE.DirectionalLight(0xa898e0, 1.05);
+    fill.position.set(16, 16, 14);
     scene.add(fill);
 
-    // Central warm plaza point light (replaces per-building & per-lantern lights for Batch H FPS budget)
-    const plazaWarmLight = new THREE.PointLight(0xffaa44, 1.55, 34, 1.0);
-    plazaWarmLight.position.set(0, 6, 2);
+    // Central warm plaza point light
+    const plazaWarmLight = new THREE.PointLight(0xffb454, 1.9, 36, 1.0);
+    plazaWarmLight.position.set(0, 6.2, 2);
     scene.add(plazaWarmLight);
-    torchLights.push({ light: plazaWarmLight, baseIntensity: 1.55 });
+    torchLights.push({ light: plazaWarmLight, baseIntensity: 1.9 });
 
     // Forge fire glow
     const forgeFire = new THREE.PointLight(0xff6622, 4, 12, 1.2);
@@ -3749,6 +4031,7 @@ const TownWorld = ({
     markDynamicSubtree(lakeBoatGroup);
     markDynamicSubtree(hillFlame);
     markDynamicSubtree(hearthEmbers);
+    markDynamicSubtree(wireSculpture);
     markDynamicSubtree(interiorScryOrb);
 
     const outdoorWorldGroup = new THREE.Group();
@@ -3778,21 +4061,46 @@ const TownWorld = ({
     if (disposed) return;
 
     // ====== INPUT ======
-    const GAME_KEYS = new Set(["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright", " ", "e"]);
-    const isInteractiveElement = (target: EventTarget | null) =>
+    const MOVE_KEYS = new Set(["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright"]);
+    const isTextInput = (target: EventTarget | null) =>
       target instanceof HTMLElement &&
-      (["INPUT", "TEXTAREA", "SELECT", "BUTTON", "A"].includes(target.tagName) || target.isContentEditable);
+      (["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName) || target.isContentEditable);
+    const isControlElement = (target: EventTarget | null) =>
+      target instanceof HTMLElement && (target.tagName === "BUTTON" || target.tagName === "A");
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
-      const key = e.key.toLowerCase();
-      if (GAME_KEYS.has(key) && !modalOpenRef.current && !isInteractiveElement(e.target)) {
-        e.preventDefault();
-      }
       if (modalOpenRef.current) return;
-      keysRef.current.add(key);
-      if ((key === "e" || key === " ") && !e.repeat && !isInteractiveElement(e.target)) {
-        handleInteract();
+      if (isTextInput(e.target)) return;
+
+      const key = e.key.toLowerCase();
+      if (MOVE_KEYS.has(key)) {
+        // Prevent browser scroll / Firefox Quick Find even if a HUD button retained focus
+        e.preventDefault();
+        if (isControlElement(e.target)) {
+          (e.target as HTMLElement).blur();
+        }
+        keysRef.current.add(key);
+        return;
+      }
+
+      if (key === "e") {
+        e.preventDefault();
+        if (isControlElement(e.target)) {
+          (e.target as HTMLElement).blur();
+        }
+        if (!e.repeat) {
+          handleInteract();
+        }
+        return;
+      }
+
+      if (key === " ") {
+        if (isControlElement(e.target)) return;
+        e.preventDefault();
+        if (!e.repeat) {
+          handleInteract();
+        }
       }
     };
     const onKeyUp = (e: KeyboardEvent) => {
@@ -3802,6 +4110,14 @@ const TownWorld = ({
       keysRef.current.clear();
       setMobileDir(0, 0);
     };
+    let contextLost = false;
+    let loopRunning = false;
+    const shouldSuspendLoop = () =>
+      disposed ||
+      contextLost ||
+      pausedRef.current ||
+      modalOpenRef.current ||
+      (typeof document !== "undefined" && document.hidden);
     const onVisibilityChange = () => {
       if (document.hidden) {
         clearHeldInputs();
@@ -3809,16 +4125,158 @@ const TownWorld = ({
         lastTime = performance.now();
         qualityMonitor.suppressFor(0.8);
       }
+      syncLoopFnRef.current?.();
     };
+    const onContextLost = (e: Event) => {
+      e.preventDefault();
+      contextLost = true;
+      clearHeldInputs();
+      syncLoopFnRef.current?.();
+      onWebGLErrorRef.current?.("WebGL graphics context was interrupted on this device.");
+    };
+    const onContextRestored = () => {
+      contextLost = false;
+      renderer.shadowMap.needsUpdate = true;
+      syncLoopFnRef.current?.();
+    };
+    // ====== CLICK-TO-INSPECT BUILDINGS & CLICK-TO-WALK (Raycaster) ======
+    const raycaster = new THREE.Raycaster();
+    const pointerNdc = new THREE.Vector2();
+    const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+    const groundHitPoint = new THREE.Vector3();
+    let walkTarget: { x: number; z: number; stalledSec: number } | null = null;
+    let hoveredBuildingId: BuildingId | null = null;
+    let pointerDownPos: { x: number; y: number } | null = null;
+
+    // Crisp golden destination ring shown when clicking the ground to walk
+    const walkMarkerMat = new THREE.MeshBasicMaterial({
+      color: 0xf4c855,
+      transparent: true,
+      opacity: 0.85,
+      depthTest: false,
+      depthWrite: false,
+    });
+    const walkMarker = new THREE.Mesh(new THREE.RingGeometry(0.35, 0.52, 20), walkMarkerMat);
+    walkMarker.rotation.x = -Math.PI / 2;
+    walkMarker.visible = false;
+    labelScene.add(walkMarker);
+
+    const setPointerFromClient = (clientX: number, clientY: number): boolean => {
+      const rect = renderer.domElement.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return false;
+      pointerNdc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+      pointerNdc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+      return true;
+    };
+
+    const pickInteractiveTarget = (clientX: number, clientY: number) => {
+      if (!setPointerFromClient(clientX, clientY)) return null;
+      raycaster.setFromCamera(pointerNdc, camera);
+      if (currentInteriorRef.current !== null) {
+        const roomTargets = clickableInteriorMeshes.filter((obj) =>
+          currentInteriorRef.current === "tavern"
+            ? obj.parent === tavernLabelsGroup
+            : obj.parent === wizardLabelsGroup
+        );
+        const hits = raycaster.intersectObjects(roomTargets, false);
+        if (hits.length > 0) {
+          return {
+            kind: "interior" as const,
+            action: hits[0].object.userData.clickInteriorAction as "tavern" | "wizard" | "exit",
+          };
+        }
+        return null;
+      }
+      const hits = raycaster.intersectObjects(clickableBuildingMeshes, false);
+      if (hits.length > 0 && hits[0].object.userData.clickBuildingId) {
+        return {
+          kind: "building" as const,
+          id: hits[0].object.userData.clickBuildingId as BuildingId,
+        };
+      }
+      return null;
+    };
+
+    const onCanvasPointerMove = (e: PointerEvent) => {
+      if (modalOpenRef.current || e.pointerType === "touch") return;
+      const picked = pickInteractiveTarget(e.clientX, e.clientY);
+      const nextHover = picked?.kind === "building" ? picked.id : null;
+      if (nextHover !== hoveredBuildingId) {
+        hoveredBuildingId = nextHover;
+      }
+      renderer.domElement.style.cursor = picked ? "pointer" : "default";
+    };
+
+    const onCanvasPointerDown = (e: PointerEvent) => {
+      if (modalOpenRef.current || e.button !== 0) return;
+      pointerDownPos = { x: e.clientX, y: e.clientY };
+    };
+
+    const onCanvasPointerUp = (e: PointerEvent) => {
+      if (modalOpenRef.current || !pointerDownPos) return;
+      const dragDist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+      pointerDownPos = null;
+      if (dragDist > 8) return;
+
+      const picked = pickInteractiveTarget(e.clientX, e.clientY);
+      if (picked?.kind === "building") {
+        walkTarget = null;
+        walkMarker.visible = false;
+        onInteractRef.current(picked.id);
+        return;
+      }
+      if (picked?.kind === "interior") {
+        walkTarget = null;
+        walkMarker.visible = false;
+        if (picked.action === "exit") {
+          exitRequestFnRef.current?.();
+        } else {
+          onInteractRef.current(picked.action);
+        }
+        return;
+      }
+
+      // Click empty ground to smoothly walk there
+      if (setPointerFromClient(e.clientX, e.clientY)) {
+        raycaster.setFromCamera(pointerNdc, camera);
+        const targetPlaneY = currentInteriorRef.current ? 0 : getGroundElevation(playerPosRef.current.x, playerPosRef.current.z);
+        groundPlane.constant = -targetPlaneY;
+        if (raycaster.ray.intersectPlane(groundPlane, groundHitPoint)) {
+          const bounds =
+            currentInteriorRef.current === "tavern"
+              ? TAVERN_INTERIOR_BOUNDS
+              : currentInteriorRef.current === "wizard"
+              ? WIZARD_INTERIOR_BOUNDS
+              : EXPANDED_WORLD_BOUNDS;
+          const clampedX = Math.max(bounds.minX + 0.3, Math.min(bounds.maxX - 0.3, groundHitPoint.x));
+          const clampedZ = Math.max(bounds.minZ + 0.3, Math.min(bounds.maxZ - 0.3, groundHitPoint.z));
+          walkTarget = { x: clampedX, z: clampedZ, stalledSec: 0 };
+          const markerElev = currentInteriorRef.current ? 0.08 : getGroundElevation(clampedX, clampedZ) + 0.08;
+          walkMarker.position.set(clampedX, markerElev, clampedZ);
+          walkMarker.visible = true;
+        }
+      }
+    };
+
+    renderer.domElement.addEventListener("pointermove", onCanvasPointerMove);
+    renderer.domElement.addEventListener("pointerdown", onCanvasPointerDown);
+    renderer.domElement.addEventListener("pointerup", onCanvasPointerUp);
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("keyup", onKeyUp);
     window.addEventListener("blur", clearHeldInputs);
     document.addEventListener("visibilitychange", onVisibilityChange);
+    renderer.domElement.addEventListener("webglcontextlost", onContextLost);
+    renderer.domElement.addEventListener("webglcontextrestored", onContextRestored);
     cleanups.push(() => {
+      renderer.domElement.removeEventListener("pointermove", onCanvasPointerMove);
+      renderer.domElement.removeEventListener("pointerdown", onCanvasPointerDown);
+      renderer.domElement.removeEventListener("pointerup", onCanvasPointerUp);
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
       window.removeEventListener("blur", clearHeldInputs);
       document.removeEventListener("visibilitychange", onVisibilityChange);
+      renderer.domElement.removeEventListener("webglcontextlost", onContextLost);
+      renderer.domElement.removeEventListener("webglcontextrestored", onContextRestored);
     });
 
     // ====== QUALITY TIER & RESIZE ======
@@ -3841,7 +4299,8 @@ const TownWorld = ({
       for (const { light } of torchLights) {
         light.visible = profile.dynamicLightsEnabled && !inRoom;
       }
-      playerRimLight.visible = profile.dynamicLightsEnabled;
+      // Keep player rim light active across all tiers so the character always reads cleanly
+      playerRimLight.visible = true;
 
       if (appliedResScale !== profile.resolutionScale) {
         appliedResScale = profile.resolutionScale;
@@ -3860,26 +4319,51 @@ const TownWorld = ({
       qualityMonitor.suppressFor(seconds);
     };
 
-    const onResize = () => {
-      qualityMonitor.suppressFor(0.8);
-      const w = window.innerWidth;
-      const h = window.innerHeight;
-      const f = computeOrthoFrustum(w, h, 12);
+    const renderCompositeFrame = () => {
+      renderer.setRenderTarget(renderTarget);
+      renderer.clear(true, true, true);
+      renderer.render(scene, camera);
+      renderer.setRenderTarget(null);
+      renderer.clear(true, true, true);
+      renderer.render(screenScene, screenCam);
+      renderer.clearDepth();
+      renderer.render(labelScene, camera);
+    };
+
+    const updateCameraFrustum = (w: number, h: number) => {
+      const baseCamSize = currentInteriorRef.current !== null ? 6.2 : 12;
+      const f = computeOrthoFrustum(w, h, baseCamSize);
       camera.left = f.left;
       camera.right = f.right;
       camera.top = f.top;
       camera.bottom = f.bottom;
       camera.updateProjectionMatrix();
+    };
+
+    const onResize = () => {
+      qualityMonitor.suppressFor(0.8);
+      const w = Math.max(1, container.clientWidth || window.innerWidth);
+      const h = Math.max(1, container.clientHeight || window.innerHeight);
+      updateCameraFrustum(w, h);
       renderer.setSize(w, h);
       const scale = QUALITY_PROFILES[activeQualityTier].resolutionScale;
       renderTarget.setSize(
         Math.max(160, Math.floor((w / PIXEL_SCALE) * scale)),
         Math.max(120, Math.floor((h / PIXEL_SCALE) * scale))
       );
+      if (!contextLost && !pausedRef.current && !loopRunning) {
+        renderCompositeFrame();
+      }
     };
     window.addEventListener("resize", onResize);
+    let resizeObserver: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined") {
+      resizeObserver = new ResizeObserver(onResize);
+      resizeObserver.observe(container);
+    }
     cleanups.push(() => {
       window.removeEventListener("resize", onResize);
+      resizeObserver?.disconnect();
     });
 
     // ====== ANIMATION (frame-rate independent with clamped delta) ======
@@ -3917,12 +4401,22 @@ const TownWorld = ({
     enterInteriorFnRef.current = (id: InteriorId) => {
       savedOutdoorPosRef.current = { x: playerPosRef.current.x, z: playerPosRef.current.z };
       currentInteriorRef.current = id;
+      walkTarget = null;
+      walkMarker.visible = false;
       outdoorWorldGroup.visible = false;
       tavernRoomGroup.visible = id === "tavern";
       wizardRoomGroup.visible = id === "wizard";
+      outdoorLabelsGroup.visible = false;
+      tavernLabelsGroup.visible = id === "tavern";
+      wizardLabelsGroup.visible = id === "wizard";
       applyQualityProfile(activeQualityTier);
+      updateCameraFrustum(
+        Math.max(1, container.clientWidth || window.innerWidth),
+        Math.max(1, container.clientHeight || window.innerHeight)
+      );
       const roomCenterX = id === "tavern" ? 0 : 32;
-      playerPosRef.current.set(roomCenterX, 0, 74.2);
+      // Spawn comfortably on the center rug facing the dossier/tome (NOT on the exit threshold)
+      playerPosRef.current.set(roomCenterX, 0, 72.5);
       playerGroup.rotation.y = Math.PI;
       nearBuildingRef.current = null;
       nearVillagerRef.current = null;
@@ -3932,7 +4426,7 @@ const TownWorld = ({
       onNearSecretRef.current?.(null);
       snapCameraAndFamiliar();
       lastEmittedX = roomCenterX;
-      lastEmittedZ = 74.2;
+      lastEmittedZ = 72.5;
       onPlayerPosChangeRef.current?.({ x: lastEmittedX, z: lastEmittedZ });
       onInteriorChangeRef.current?.(id);
     };
@@ -3940,10 +4434,19 @@ const TownWorld = ({
     exitRequestFnRef.current = () => {
       const prevId = currentInteriorRef.current;
       currentInteriorRef.current = null;
+      walkTarget = null;
+      walkMarker.visible = false;
       outdoorWorldGroup.visible = true;
       tavernRoomGroup.visible = false;
       wizardRoomGroup.visible = false;
+      outdoorLabelsGroup.visible = true;
+      tavernLabelsGroup.visible = false;
+      wizardLabelsGroup.visible = false;
       applyQualityProfile(activeQualityTier);
+      updateCameraFrustum(
+        Math.max(1, container.clientWidth || window.innerWidth),
+        Math.max(1, container.clientHeight || window.innerHeight)
+      );
       nearInteriorActionRef.current = null;
       onNearInteriorActionRef.current?.(null);
       const preferredDoorPos =
@@ -3973,12 +4476,22 @@ const TownWorld = ({
       onInteriorChangeRef.current?.(null);
     };
 
+    // Pre-allocated collider pool to eliminate per-frame heap allocations in hot loop
+    const npcColliderPool: ColliderBox[] = villagerRuntimes.map((vr) => ({
+      minX: vr.x - 0.35,
+      maxX: vr.x + 0.35,
+      minZ: vr.z - 0.35,
+      maxZ: vr.z + 0.35,
+      label: vr.def.id,
+    }));
+    const outdoorCombinedColliders: ColliderBox[] = [...colliders, ...npcColliderPool];
+
     const animate = (now: number) => {
-      animFrameRef.current = requestAnimationFrame(animate);
-      if (pausedRef.current) {
-        lastTime = now;
+      if (shouldSuspendLoop()) {
+        loopRunning = false;
         return;
       }
+      animFrameRef.current = requestAnimationFrame(animate);
       const rawFrameMs = now - lastTime;
       const dt = clampDeltaSec(rawFrameMs);
       lastTime = now;
@@ -4015,9 +4528,9 @@ const TownWorld = ({
       }
 
       // ---- Update patrolling villagers ----
-      const dynamicNpcColliders: ColliderBox[] = [];
-      for (const vr of villagerRuntimes) {
-        if (!insideRoom && vr.def.patrolTo) {
+      for (let vi = 0; vi < villagerRuntimes.length; vi++) {
+        const vr = villagerRuntimes[vi];
+        if (!insideRoom && vr.def.patrolTo && !reducedMotionActive) {
           const dest = vr.targetIdx === 1 ? vr.def.patrolTo : { x: vr.def.x, z: vr.def.z };
           const toX = dest.x - vr.x;
           const toZ = dest.z - vr.z;
@@ -4055,13 +4568,11 @@ const TownWorld = ({
         }
         const vy = getGroundElevation(vr.x, vr.z);
         vr.group.position.set(vr.x, vy, vr.z);
-        dynamicNpcColliders.push({
-          minX: vr.x - 0.35,
-          maxX: vr.x + 0.35,
-          minZ: vr.z - 0.35,
-          maxZ: vr.z + 0.35,
-          label: vr.def.id,
-        });
+        const box = npcColliderPool[vi];
+        box.minX = vr.x - 0.35;
+        box.maxX = vr.x + 0.35;
+        box.minZ = vr.z - 0.35;
+        box.maxZ = vr.z + 0.35;
       }
 
       // ---- Player movement ----
@@ -4080,6 +4591,23 @@ const TownWorld = ({
           dz += mobileInput.dz - mobileInput.dx;
         }
 
+        // Manual input immediately cancels click-to-walk target
+        if (dx !== 0 || dz !== 0) {
+          walkTarget = null;
+          walkMarker.visible = false;
+        } else if (walkTarget) {
+          const toX = walkTarget.x - playerPosRef.current.x;
+          const toZ = walkTarget.z - playerPosRef.current.z;
+          const dist = Math.hypot(toX, toZ);
+          if (dist < 0.35) {
+            walkTarget = null;
+            walkMarker.visible = false;
+          } else {
+            dx = toX;
+            dz = toZ;
+          }
+        }
+
         // Mobile interact button
         if (consumeMobileInteract()) {
           handleInteract();
@@ -4090,7 +4618,7 @@ const TownWorld = ({
             ? tavernInteriorColliders
             : insideRoom === "wizard"
             ? wizardInteriorColliders
-            : colliders.concat(dynamicNpcColliders);
+            : outdoorCombinedColliders;
         const activeBounds =
           insideRoom === "tavern"
             ? TAVERN_INTERIOR_BOUNDS
@@ -4098,8 +4626,10 @@ const TownWorld = ({
             ? WIZARD_INTERIOR_BOUNDS
             : EXPANDED_WORLD_BOUNDS;
 
+        const prevX = playerPosRef.current.x;
+        const prevZ = playerPosRef.current.z;
         const step = resolvePlayerStep(
-          { x: playerPosRef.current.x, z: playerPosRef.current.z },
+          { x: prevX, z: prevZ },
           dx,
           dz,
           dt,
@@ -4108,6 +4638,20 @@ const TownWorld = ({
           undefined,
           activeBounds
         );
+
+        // Auto-cancel click-to-walk cleanly if obstructed against a wall/prop
+        if (walkTarget) {
+          const actualMove = Math.hypot(step.x - prevX, step.z - prevZ);
+          if (actualMove < 0.01) {
+            walkTarget.stalledSec += dt;
+            if (walkTarget.stalledSec > 0.25) {
+              walkTarget = null;
+              walkMarker.visible = false;
+            }
+          } else {
+            walkTarget.stalledSec = 0;
+          }
+        }
 
         if (step.moved) {
           sweepDone = true;
@@ -4206,7 +4750,7 @@ const TownWorld = ({
       const qualityProfile = QUALITY_PROFILES[activeQualityTier];
       const dayNight = computeDayNightState(elapsed / DAY_CYCLE_DURATION_SEC, nightPinnedRef.current);
       const isRaining =
-        qualityProfile.rainEnabled && !insideRoom && !prefersReducedMotion && (elapsed % 60) > 36;
+        qualityProfile.rainEnabled && !insideRoom && !reducedMotionActive && (elapsed % 60) > 36;
       ambient.intensity = insideRoom ? 1.35 : dayNight.ambientIntensity;
       moon.intensity = insideRoom ? 1.65 : dayNight.dirIntensity;
       moon.color.setHex(insideRoom ? 0xffe4b8 : dayNight.dirColorHex);
@@ -4264,11 +4808,11 @@ const TownWorld = ({
       const famElev = insideRoom ? 0 : getGroundElevation(familiarPosX, familiarPosZ);
       familiarGroup.position.set(
         familiarPosX,
-        famElev + 1.48 + Math.sin(elapsed * 3.4) * 0.12,
+        famElev + 1.48 + (reducedMotionActive ? 0 : Math.sin(elapsed * 3.4) * 0.12),
         familiarPosZ
       );
       familiarGroup.rotation.y = yaw;
-      const flap = Math.sin(elapsed * 9) * 0.42;
+      const flap = reducedMotionActive ? 0 : Math.sin(elapsed * 9) * 0.42;
       famWingL.rotation.z = flap;
       famWingR.rotation.z = -flap;
 
@@ -4276,12 +4820,18 @@ const TownWorld = ({
       for (const item of secretItems) {
         const collected = foundSecretsRef.current.has(item.def.id);
         if (item.def.id === "stray-cat") {
-          item.accent.rotation.x = -0.5 + Math.sin(elapsed * (collected ? 5 : 2.5)) * 0.25;
-          item.ringMat.opacity = collected ? 0.12 : 0.35 + Math.sin(elapsed * 3) * 0.15;
+          item.accent.rotation.x = reducedMotionActive
+            ? -0.5
+            : -0.5 + Math.sin(elapsed * (collected ? 5 : 2.5)) * 0.25;
+          item.ringMat.opacity = collected
+            ? 0.12
+            : reducedMotionActive
+            ? 0.35
+            : 0.35 + Math.sin(elapsed * 3) * 0.15;
           item.ringMat.color.setHex(collected ? 0x55dd88 : 0xffdc66);
         } else {
           item.group.visible = !collected;
-          if (!collected) {
+          if (!collected && !reducedMotionActive) {
             item.accent.rotation.y = elapsed * 1.8;
             item.accent.position.y = 0.22 + Math.sin(elapsed * 2.6) * 0.08;
             item.ringMat.opacity = 0.3 + Math.sin(elapsed * 3) * 0.18;
@@ -4289,16 +4839,18 @@ const TownWorld = ({
         }
       }
 
-      // ---- Interior orb / flame flicker ----
-      interiorScryOrb.rotation.y = elapsed * 1.4;
-      interiorScryOrb.position.y = 1.65 + Math.sin(elapsed * 2.4) * 0.12;
-      hearthEmbers.scale.setScalar(0.9 + Math.sin(elapsed * 6) * 0.12);
+      if (!reducedMotionActive) {
+        // ---- Interior orb / flame flicker ----
+        interiorScryOrb.rotation.y = elapsed * 1.4;
+        interiorScryOrb.position.y = 1.65 + Math.sin(elapsed * 2.4) * 0.12;
+        hearthEmbers.scale.setScalar(0.9 + Math.sin(elapsed * 6) * 0.12);
 
-      // Gently bob lakeside rowboat & hilltop campfire flame
-      lakeBoatGroup.position.y = 0.18 + Math.sin(elapsed * 1.8) * 0.04;
-      lakeBoatGroup.rotation.z = Math.sin(elapsed * 1.4) * 0.04;
-      hillFlame.scale.setScalar(0.85 + Math.sin(elapsed * 7) * 0.2);
-      hillFlame.rotation.y = elapsed * 2.5;
+        // Gently bob lakeside rowboat & hilltop campfire flame
+        lakeBoatGroup.position.y = 0.18 + Math.sin(elapsed * 1.8) * 0.04;
+        lakeBoatGroup.rotation.z = Math.sin(elapsed * 1.4) * 0.04;
+        hillFlame.scale.setScalar(0.85 + Math.sin(elapsed * 7) * 0.2);
+        hillFlame.rotation.y = elapsed * 2.5;
+      }
 
       // ---- Opening camera sweep or smooth player follow ----
       if (!sweepDone) {
@@ -4327,7 +4879,7 @@ const TownWorld = ({
       // ---- Proximity check (interiors OR secrets -> villagers -> buildings) ----
       if (insideRoom) {
         let nextAction: InteriorActionPrompt | null = null;
-        if (playerPosRef.current.z >= 73.6) {
+        if (playerPosRef.current.z >= 74.15) {
           nextAction = {
             id: "exit-interior",
             label: "Exit to Town Square",
@@ -4422,108 +4974,145 @@ const TownWorld = ({
         torchLights.forEach(({ light, baseIntensity }, i) => {
           const isLantern = baseIntensity <= 1.6;
           const factor = isLantern ? 0.2 + 0.8 * dayNight.lanternFactor : 1;
-          light.intensity =
-            (baseIntensity +
-              Math.sin(elapsed * 8 + i * 2) * 0.4 +
-              Math.sin(elapsed * 13 + i * 5) * 0.2 +
-              Math.random() * 0.1) *
-            factor;
+          light.intensity = reducedMotionActive
+            ? baseIntensity * factor
+            : (baseIntensity +
+                Math.sin(elapsed * 8 + i * 2) * 0.4 +
+                Math.sin(elapsed * 13 + i * 5) * 0.2 +
+                Math.random() * 0.1) *
+              factor;
         });
       }
 
-      // ---- Fireflies ----
-      const pp = particleGeo.attributes.position.array as Float32Array;
-      for (let i = 0; i < particleCount; i++) {
-        pp[i * 3 + 1] += Math.sin(elapsed * pSpeeds[i] + i) * 0.18 * dt;
-        pp[i * 3] += Math.sin(elapsed * 0.2 + i * 0.5) * 0.12 * dt;
-      }
-      particleGeo.attributes.position.needsUpdate = true;
-
-      // ---- Beacon bobbing ----
-      beacons.forEach(({ mesh, glow, baseY }, i) => {
-        const bob = Math.sin(elapsed * 1.5 + i * 0.8) * 0.3;
-        mesh.position.y = baseY + bob;
-        mesh.rotation.y = elapsed * 0.8 + i;
-        glow.position.y = baseY + bob;
-        (glow.material as THREE.MeshBasicMaterial).opacity = 0.1 + Math.sin(elapsed * 2 + i) * 0.08;
-      });
-
-      // ---- Campfire animation ----
-      fireCubes.forEach((cube, i) => {
-        cube.position.y = 0.2 + Math.abs(Math.sin(elapsed * 4 + i * 1.5)) * 0.4;
-        cube.rotation.y = elapsed * 2 + i;
-        cube.rotation.x = elapsed * 1.5 + i * 0.5;
-        const s = 0.8 + Math.sin(elapsed * 6 + i) * 0.2;
-        cube.scale.set(s, s, s);
-      });
-
-      // ---- Wizard crystals orbit ----
-      crystals.forEach((crystal, i) => {
-        const angle = elapsed * 0.5 + (i / 4) * Math.PI * 2;
-        crystal.position.x = Math.cos(angle) * 2.5;
-        crystal.position.z = -10 + Math.sin(angle) * 2.5;
-        crystal.position.y = 4 + Math.sin(elapsed * 2 + i) * 0.5;
-        crystal.rotation.y = elapsed * 2;
-        crystal.rotation.x = elapsed * 1.5;
-      });
-
-      // ---- Magic circle pulse ----
-      (magicCircleMat as THREE.MeshBasicMaterial).opacity = 0.15 + Math.sin(elapsed * 1.5) * 0.1;
-
-      // ---- Chimney smoke ----
-      const sp = smokeGeo.attributes.position.array as Float32Array;
-      for (let i = 0; i < smokeCount; i++) {
-        sp[i * 3 + 1] += smokeSpeeds[i] * dt; // rise
-        sp[i * 3] += Math.sin(elapsed + i) * 0.12 * dt; // drift
-        // Reset when too high
-        if (sp[i * 3 + 1] > 10) {
-          const cp = chimneyPositions[i % chimneyPositions.length];
-          sp[i * 3] = cp.x + (Math.random() - 0.5) * 0.3;
-          sp[i * 3 + 1] = 5;
-          sp[i * 3 + 2] = cp.z + (Math.random() - 0.5) * 0.3;
+      if (!reducedMotionActive) {
+        // ---- Fireflies ----
+        const pp = particleGeo.attributes.position.array as Float32Array;
+        for (let i = 0; i < particleCount; i++) {
+          pp[i * 3 + 1] += Math.sin(elapsed * pSpeeds[i] + i) * 0.18 * dt;
+          pp[i * 3] += Math.sin(elapsed * 0.2 + i * 0.5) * 0.12 * dt;
         }
-      }
-      smokeGeo.attributes.position.needsUpdate = true;
+        particleGeo.attributes.position.needsUpdate = true;
 
-      // ---- Fountain water drops ----
-      const dp = dropGeo.attributes.position.array as Float32Array;
-      for (let i = 0; i < dropCount; i++) {
-        dp[i * 3 + 1] -= dropSpeeds[i] * dt; // fall
-        const a = (i / dropCount) * Math.PI * 2;
-        const radius = 0.3 + (2.0 - dp[i * 3 + 1]) * 0.3; // spread as they fall
-        dp[i * 3] = -3.5 + Math.cos(a + elapsed * 0.5) * radius;
-        dp[i * 3 + 2] = -3.5 + Math.sin(a + elapsed * 0.5) * radius;
-        // Reset when reaching basin
-        if (dp[i * 3 + 1] < 0.3) {
-          dp[i * 3 + 1] = 1.9 + Math.random() * 0.2;
+        // ---- Beacon bobbing ----
+        beacons.forEach(({ mesh, glow, baseY }, i) => {
+          const bob = Math.sin(elapsed * 1.5 + i * 0.8) * 0.3;
+          mesh.position.y = baseY + bob;
+          mesh.rotation.y = elapsed * 0.8 + i;
+          glow.position.y = baseY + bob;
+          (glow.material as THREE.MeshBasicMaterial).opacity = 0.1 + Math.sin(elapsed * 2 + i) * 0.08;
+        });
+
+        // ---- Campfire animation ----
+        fireCubes.forEach((cube, i) => {
+          cube.position.y = 0.2 + Math.abs(Math.sin(elapsed * 4 + i * 1.5)) * 0.4;
+          cube.rotation.y = elapsed * 2 + i;
+          cube.rotation.x = elapsed * 1.5 + i * 0.5;
+          const s = 0.8 + Math.sin(elapsed * 6 + i) * 0.2;
+          cube.scale.set(s, s, s);
+        });
+
+        // ---- Wizard crystals orbit ----
+        crystals.forEach((crystal, i) => {
+          const angle = elapsed * 0.5 + (i / 4) * Math.PI * 2;
+          crystal.position.x = Math.cos(angle) * 2.5;
+          crystal.position.z = -10 + Math.sin(angle) * 2.5;
+          crystal.position.y = 4 + Math.sin(elapsed * 2 + i) * 0.5;
+          crystal.rotation.y = elapsed * 2;
+          crystal.rotation.x = elapsed * 1.5;
+        });
+
+        // ---- Magic circle pulse ----
+        (magicCircleMat as THREE.MeshBasicMaterial).opacity = 0.15 + Math.sin(elapsed * 1.5) * 0.1;
+
+        // ---- Chimney smoke ----
+        const sp = smokeGeo.attributes.position.array as Float32Array;
+        for (let i = 0; i < smokeCount; i++) {
+          sp[i * 3 + 1] += smokeSpeeds[i] * dt; // rise
+          sp[i * 3] += Math.sin(elapsed + i) * 0.12 * dt; // drift
+          // Reset when too high
+          if (sp[i * 3 + 1] > 10) {
+            const cp = chimneyPositions[i % chimneyPositions.length];
+            sp[i * 3] = cp.x + (Math.random() - 0.5) * 0.3;
+            sp[i * 3 + 1] = 5;
+            sp[i * 3 + 2] = cp.z + (Math.random() - 0.5) * 0.3;
+          }
         }
+        smokeGeo.attributes.position.needsUpdate = true;
+
+        // ---- Fountain water drops ----
+        const dp = dropGeo.attributes.position.array as Float32Array;
+        for (let i = 0; i < dropCount; i++) {
+          dp[i * 3 + 1] -= dropSpeeds[i] * dt; // fall
+          const a = (i / dropCount) * Math.PI * 2;
+          const radius = 0.3 + (2.0 - dp[i * 3 + 1]) * 0.3; // spread as they fall
+          dp[i * 3] = -3.5 + Math.cos(a + elapsed * 0.5) * radius;
+          dp[i * 3 + 2] = -3.5 + Math.sin(a + elapsed * 0.5) * radius;
+          // Reset when reaching basin
+          if (dp[i * 3 + 1] < 0.3) {
+            dp[i * 3 + 1] = 1.9 + Math.random() * 0.2;
+          }
+        }
+        dropGeo.attributes.position.needsUpdate = true;
+
+        // ---- Star twinkle & 3D sculpture spin ----
+        starMat.opacity = 0.4 + Math.sin(elapsed * 0.4) * 0.15;
+        wireSculpture.rotation.y = elapsed * 0.9;
+        wireSculpture.rotation.x = 0.55 + Math.sin(elapsed * 0.7) * 0.2;
       }
-      dropGeo.attributes.position.needsUpdate = true;
 
-      // ---- Star twinkle ----
-      starMat.opacity = 0.4 + Math.sin(elapsed * 0.4) * 0.15;
+      // Hover highlight on floating full-res building labels & gentle walk marker pulse
+      for (const [bid, lbl] of buildingLabelMap) {
+        const active = hoveredBuildingId === bid || nearBuildingRef.current?.id === bid;
+        const targetMult = active ? 1.12 : 1.0;
+        lbl.sprite.scale.x += (lbl.baseScaleX * targetMult - lbl.sprite.scale.x) * expDampingAlpha(14, dt);
+        lbl.sprite.scale.y += (lbl.baseScaleY * targetMult - lbl.sprite.scale.y) * expDampingAlpha(14, dt);
+        lbl.material.opacity = active ? 1.0 : 0.92;
+      }
+      if (walkMarker.visible && !reducedMotionActive) {
+        const pulse = 1 + Math.sin(elapsed * 6) * 0.12;
+        walkMarker.scale.set(pulse, pulse, 1);
+      }
 
-      // ---- Render pixelated ----
-      renderer.setRenderTarget(renderTarget);
-      renderer.render(scene, camera);
-      const winDebug = window as unknown as {
-        __TOWN_RENDERER_INFO__?: { calls: number; triangles: number };
-        __TOWN_QUALITY__?: { tier: QualityTier; lowGraphics: boolean; renderWidth: number; renderHeight: number; shadowSize: number };
-      };
-      winDebug.__TOWN_RENDERER_INFO__ = {
-        calls: renderer.info.render.calls,
-        triangles: renderer.info.render.triangles,
-      };
-      winDebug.__TOWN_QUALITY__ = {
-        tier: activeQualityTier,
-        lowGraphics: lowGraphicsRef.current,
-        renderWidth: renderTarget.width,
-        renderHeight: renderTarget.height,
-        shadowSize: moon.shadow.mapSize.width,
-      };
-      renderer.setRenderTarget(null);
-      renderer.render(screenScene, screenCam);
+      // ---- Render pixelated world + razor-sharp native label overlay ----
+      renderCompositeFrame();
+      if (import.meta.env.DEV) {
+        const winDebug = window as unknown as {
+          __TOWN_RENDERER_INFO__?: { calls: number; triangles: number };
+          __TOWN_QUALITY__?: { tier: QualityTier; lowGraphics: boolean; renderWidth: number; renderHeight: number; shadowSize: number };
+        };
+        winDebug.__TOWN_RENDERER_INFO__ = {
+          calls: renderer.info.render.calls,
+          triangles: renderer.info.render.triangles,
+        };
+        winDebug.__TOWN_QUALITY__ = {
+          tier: activeQualityTier,
+          lowGraphics: lowGraphicsRef.current,
+          renderWidth: renderTarget.width,
+          renderHeight: renderTarget.height,
+          shadowSize: moon.shadow.mapSize.width,
+        };
+      }
     };
+
+      syncLoopFnRef.current = () => {
+        if (shouldSuspendLoop()) {
+          if (loopRunning) {
+            cancelAnimationFrame(animFrameRef.current);
+            loopRunning = false;
+          }
+          return;
+        }
+        if (!loopRunning) {
+          loopRunning = true;
+          lastTime = performance.now();
+          qualityMonitor.suppressFor(0.8);
+          animFrameRef.current = requestAnimationFrame(animate);
+        }
+      };
+      cleanups.push(() => {
+        syncLoopFnRef.current = null;
+        loopRunning = false;
+      });
 
       // Asynchronous shader pre-compilation before first frame & splash fade
       if (typeof renderer.compileAsync === "function") {
@@ -4538,18 +5127,19 @@ const TownWorld = ({
       await yieldTask();
       if (disposed) return;
 
-      renderer.setRenderTarget(renderTarget);
-      renderer.render(scene, camera);
-      renderer.setRenderTarget(null);
-      renderer.render(screenScene, screenCam);
+      renderCompositeFrame();
       setSplashProgress(1);
       onFirstFrameRef.current?.();
 
-      lastTime = performance.now();
-      animFrameRef.current = requestAnimationFrame(animate);
+      syncLoopFnRef.current?.();
     };
 
-    void initRealm().catch(() => {
+    void initRealm().catch((err: unknown) => {
+      const reason =
+        err instanceof Error && err.message
+          ? err.message
+          : "WebGL graphics are unavailable on this browser.";
+      onWebGLErrorRef.current?.(reason);
       onFirstFrameRef.current?.();
     });
 

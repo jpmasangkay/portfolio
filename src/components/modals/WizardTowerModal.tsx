@@ -10,12 +10,13 @@ export interface WizardTowerModalProps {
 }
 
 const sectionHeading: React.CSSProperties = {
-  fontFamily: "'Press Start 2P', cursive",
-  fontSize: 8,
-  color: "hsl(38, 85%, 55%)",
-  letterSpacing: "0.1em",
+  fontFamily: "'JetBrains Mono', monospace",
+  fontSize: 12,
+  fontWeight: 700,
+  color: "hsl(38, 88%, 62%)",
+  letterSpacing: "0.08em",
   marginBottom: 10,
-  textTransform: "uppercase" as const,
+  textTransform: "uppercase",
 };
 
 const CORE_ATTRIBUTES = [
@@ -38,8 +39,8 @@ const WizardTowerModal = ({
       {/* Character Sheet Header Banner */}
       <div
         style={{
-          background: "hsla(252, 20%, 12%, 0.9)",
-          border: "1px solid hsla(38, 85%, 55%, 0.45)",
+          background: "hsla(252, 20%, 12%, 0.92)",
+          border: "1px solid hsla(38, 85%, 55%, 0.48)",
           padding: "14px 16px",
           display: "flex",
           flexWrap: "wrap",
@@ -51,9 +52,11 @@ const WizardTowerModal = ({
         <div>
           <p
             style={{
-              fontFamily: "'Press Start 2P', cursive",
-              fontSize: 8.5,
-              color: "hsl(38, 85%, 60%)",
+              fontFamily: "'JetBrains Mono', monospace",
+              fontSize: 12,
+              fontWeight: 700,
+              color: "hsl(38, 88%, 64%)",
+              letterSpacing: "0.05em",
               marginBottom: 4,
             }}
           >
@@ -61,29 +64,29 @@ const WizardTowerModal = ({
           </p>
           <p
             style={{
-              fontFamily: "'Space Grotesk', sans-serif",
-              fontSize: 13.5,
-              color: "hsl(40, 25%, 82%)",
+              fontFamily: "'IBM Plex Sans', sans-serif",
+              fontSize: 14,
+              color: "hsl(40, 24%, 88%)",
             }}
           >
-            Class: <strong style={{ color: "hsl(150, 50%, 62%)" }}>Full-Stack Technomancer</strong> · Rank: {title}
+            Class: <strong style={{ color: "hsl(150, 60%, 66%)" }}>Full-Stack Technomancer</strong> · Rank: {title}
           </p>
         </div>
 
         <div
           style={{
             display: "flex",
-            gap: 10,
+            gap: 8,
             fontFamily: "'JetBrains Mono', monospace",
-            fontSize: 12,
+            fontSize: 12.5,
           }}
         >
           <span
             style={{
-              padding: "4px 9px",
-              border: "1px solid hsl(250, 15%, 28%)",
-              background: "hsl(252, 18%, 14%)",
-              color: "hsl(38, 85%, 62%)",
+              padding: "4px 10px",
+              border: "1px solid hsl(250, 16%, 30%)",
+              background: "hsl(252, 18%, 15%)",
+              color: "hsl(38, 88%, 64%)",
               fontVariantNumeric: "tabular-nums",
             }}
           >
@@ -91,10 +94,10 @@ const WizardTowerModal = ({
           </span>
           <span
             style={{
-              padding: "4px 9px",
-              border: "1px solid hsl(250, 15%, 28%)",
-              background: "hsl(252, 18%, 14%)",
-              color: "hsl(150, 55%, 62%)",
+              padding: "4px 10px",
+              border: "1px solid hsl(250, 16%, 30%)",
+              background: "hsl(252, 18%, 15%)",
+              color: "hsl(150, 60%, 66%)",
               fontVariantNumeric: "tabular-nums",
             }}
           >
@@ -105,7 +108,7 @@ const WizardTowerModal = ({
 
       {/* Core Attributes Grid */}
       <div>
-        <p style={sectionHeading}>CORE ATTRIBUTES</p>
+        <p style={sectionHeading}>Core Attributes</p>
         <div
           style={{
             display: "grid",
@@ -117,8 +120,8 @@ const WizardTowerModal = ({
             <div
               key={attr.code}
               style={{
-                background: "hsla(252, 18%, 13%, 0.85)",
-                border: "1px solid hsl(250, 15%, 25%)",
+                background: "hsla(252, 18%, 13%, 0.9)",
+                border: "1px solid hsl(250, 16%, 27%)",
                 padding: "10px 12px",
               }}
             >
@@ -132,9 +135,10 @@ const WizardTowerModal = ({
               >
                 <span
                   style={{
-                    fontFamily: "'Press Start 2P', cursive",
-                    fontSize: 8,
-                    color: "hsl(38, 85%, 58%)",
+                    fontFamily: "'JetBrains Mono', monospace",
+                    fontSize: 12,
+                    fontWeight: 700,
+                    color: "hsl(38, 88%, 64%)",
                   }}
                 >
                   {attr.code}
@@ -144,17 +148,17 @@ const WizardTowerModal = ({
                     fontFamily: "'JetBrains Mono', monospace",
                     fontSize: 13,
                     fontWeight: 700,
-                    color: "hsl(150, 55%, 62%)",
+                    color: "hsl(150, 60%, 66%)",
                     fontVariantNumeric: "tabular-nums",
                   }}
                 >
                   {attr.score} ({attr.mod})
                 </span>
               </div>
-              <p style={{ fontSize: 12.5, fontWeight: 600, color: "hsl(40, 25%, 88%)" }}>
+              <p style={{ fontSize: 13.5, fontWeight: 600, color: "hsl(40, 25%, 92%)" }}>
                 {attr.name}
               </p>
-              <p style={{ fontSize: 11.5, color: "hsl(250, 10%, 62%)", marginTop: 2 }}>
+              <p style={{ fontSize: 12.5, color: "hsl(250, 14%, 76%)", marginTop: 2 }}>
                 {attr.focus}
               </p>
             </div>
@@ -165,8 +169,8 @@ const WizardTowerModal = ({
       {/* Primary Proficiencies */}
       <div
         style={{
-          background: "hsla(252, 18%, 11%, 0.7)",
-          border: "1px solid hsl(250, 15%, 24%)",
+          background: "hsla(252, 18%, 11%, 0.8)",
+          border: "1px solid hsl(250, 16%, 26%)",
           padding: "12px 14px",
         }}
       >
@@ -185,20 +189,20 @@ const WizardTowerModal = ({
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "space-between",
-                padding: "6px 10px",
-                background: "hsl(252, 18%, 14%)",
-                border: "1px solid hsl(250, 15%, 24%)",
+                padding: "7px 10px",
+                background: "hsl(252, 18%, 15%)",
+                border: "1px solid hsl(250, 16%, 26%)",
               }}
             >
-              <span style={{ fontSize: 13, fontWeight: 600, color: "hsl(40, 25%, 90%)" }}>
+              <span style={{ fontSize: 13.5, fontWeight: 600, color: "hsl(40, 25%, 92%)" }}>
                 {skill}
               </span>
               <span
                 aria-label="4 of 5 proficiency pips"
                 style={{
                   fontFamily: "'JetBrains Mono', monospace",
-                  fontSize: 11,
-                  color: "hsl(38, 85%, 60%)",
+                  fontSize: 12,
+                  color: "hsl(38, 88%, 62%)",
                 }}
               >
                 ■■■■□
@@ -211,12 +215,12 @@ const WizardTowerModal = ({
       {/* Familiar / Studied Languages */}
       <div
         style={{
-          background: "hsla(252, 18%, 11%, 0.7)",
-          border: "1px solid hsl(250, 15%, 24%)",
+          background: "hsla(252, 18%, 11%, 0.8)",
+          border: "1px solid hsl(250, 16%, 26%)",
           padding: "12px 14px",
         }}
       >
-        <p style={sectionHeading}>📖 Apprentice Cantrips (Beginner / Studied)</p>
+        <p style={sectionHeading}>📖 Apprentice Cantrips (Familiar / Studied)</p>
         <div
           style={{
             display: "grid",
@@ -231,18 +235,18 @@ const WizardTowerModal = ({
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "space-between",
-                padding: "6px 10px",
-                background: "hsl(252, 18%, 14%)",
-                border: "1px solid hsl(250, 15%, 24%)",
+                padding: "7px 10px",
+                background: "hsl(252, 18%, 15%)",
+                border: "1px solid hsl(250, 16%, 26%)",
               }}
             >
-              <span style={{ fontSize: 13, color: "hsl(40, 20%, 84%)" }}>{skill}</span>
+              <span style={{ fontSize: 13.5, color: "hsl(40, 22%, 88%)" }}>{skill}</span>
               <span
                 aria-label="2 of 5 proficiency pips"
                 style={{
                   fontFamily: "'JetBrains Mono', monospace",
-                  fontSize: 11,
-                  color: "hsl(150, 48%, 55%)",
+                  fontSize: 12,
+                  color: "hsl(150, 58%, 64%)",
                 }}
               >
                 ■■□□□
@@ -255,8 +259,8 @@ const WizardTowerModal = ({
       {/* Equipment & Arcane Tools */}
       <div
         style={{
-          background: "hsla(252, 18%, 11%, 0.7)",
-          border: "1px solid hsl(250, 15%, 24%)",
+          background: "hsla(252, 18%, 11%, 0.8)",
+          border: "1px solid hsl(250, 16%, 26%)",
           padding: "12px 14px",
         }}
       >
@@ -267,11 +271,11 @@ const WizardTowerModal = ({
               key={tool}
               style={{
                 fontFamily: "'JetBrains Mono', monospace",
-                fontSize: 11.5,
-                color: "hsl(40, 25%, 86%)",
-                background: "hsl(252, 18%, 15%)",
-                border: "1px solid hsl(250, 15%, 28%)",
-                padding: "4px 9px",
+                fontSize: 12,
+                color: "hsl(40, 25%, 90%)",
+                background: "hsl(252, 18%, 16%)",
+                border: "1px solid hsl(250, 16%, 30%)",
+                padding: "4px 10px",
               }}
             >
               {tool}
@@ -281,8 +285,8 @@ const WizardTowerModal = ({
         <p
           style={{
             fontFamily: "'JetBrains Mono', monospace",
-            fontSize: 11.5,
-            color: "hsl(250, 12%, 68%)",
+            fontSize: 12,
+            color: "hsl(250, 14%, 76%)",
           }}
         >
           Realm Log: {visitedCount}/8 landmarks discovered · {secretsFoundCount}/5 hidden curiosities found

@@ -3,11 +3,12 @@ import { galleryMagazines, galleryPosters } from "@/data/media-works";
 import ImageLightbox, { type LightboxImage } from "@/components/ImageLightbox";
 import MediaThumbnail from "@/components/MediaThumbnail";
 
-const modalText: React.CSSProperties = {
+const flavorQuote: React.CSSProperties = {
   fontFamily: "'MedievalSharp', serif",
-  color: "hsl(40, 25%, 78%)",
-  fontSize: 14,
-  lineHeight: 1.7,
+  fontStyle: "italic",
+  color: "hsl(40, 22%, 82%)",
+  fontSize: 15,
+  lineHeight: 1.55,
 };
 
 const GalleryModal = () => {
@@ -26,8 +27,8 @@ const GalleryModal = () => {
 
   return (
     <div>
-      <p style={{ ...modalText, fontStyle: "italic", marginBottom: 20, opacity: 0.85 }}>
-        &ldquo;Masterful illusory works, captured and preserved within enchanted frames. Click any piece to inspect closer...&rdquo;
+      <p style={{ ...flavorQuote, marginBottom: 18 }}>
+        &ldquo;Visual works and editorial layouts preserved in enchanted frames. Select any piece to inspect full resolution...&rdquo;
       </p>
 
       {/* Posters */}
@@ -47,30 +48,39 @@ const GalleryModal = () => {
             aria-label={`Inspect ${work.title}`}
             className="gallery-frame-btn"
             style={{
-              background: "hsla(250, 15%, 12%, 0.65)",
-              border: "1px solid hsl(250, 15%, 24%)",
+              background: "hsla(252, 16%, 13%, 0.85)",
+              border: "1px solid hsl(250, 16%, 26%)",
               overflow: "hidden",
               padding: 0,
               textAlign: "left",
               cursor: "zoom-in",
+              borderRadius: 2,
             }}
           >
-            <div style={{ padding: 6, background: "hsla(250, 12%, 10%, 0.5)" }}>
+            <div style={{ padding: 6, background: "hsla(255, 18%, 9%, 0.7)" }}>
               <MediaThumbnail src={work.image} alt={work.title} aspectHint="3 / 4" />
             </div>
-            <div style={{ padding: "8px 10px" }}>
+            <div style={{ padding: "10px 12px" }}>
               <p
                 style={{
-                  fontFamily: "'Press Start 2P', cursive",
-                  fontSize: 7.5,
-                  color: "hsl(40, 25%, 88%)",
+                  fontFamily: "'IBM Plex Sans', sans-serif",
+                  fontSize: 14,
+                  fontWeight: 700,
+                  color: "hsl(40, 26%, 92%)",
                   marginBottom: 4,
-                  lineHeight: 1.6,
+                  lineHeight: 1.4,
                 }}
               >
                 {work.title} 🔍
               </p>
-              <p style={{ ...modalText, fontSize: 12, opacity: 0.72, lineHeight: 1.45 }}>
+              <p
+                style={{
+                  fontFamily: "'IBM Plex Sans', sans-serif",
+                  fontSize: 13,
+                  color: "hsl(250, 14%, 76%)",
+                  lineHeight: 1.45,
+                }}
+              >
                 {work.description}
               </p>
             </div>
@@ -81,15 +91,16 @@ const GalleryModal = () => {
       {/* Magazines */}
       <p
         style={{
-          fontFamily: "'Press Start 2P', cursive",
-          fontSize: 7.5,
-          color: "hsl(150, 45%, 52%)",
-          letterSpacing: "0.15em",
+          fontFamily: "'JetBrains Mono', monospace",
+          fontSize: 12,
+          fontWeight: 700,
+          color: "hsl(150, 60%, 66%)",
+          letterSpacing: "0.08em",
           marginBottom: 12,
-          textTransform: "uppercase" as const,
+          textTransform: "uppercase",
         }}
       >
-        📖 Enchanted Manuscripts
+        📖 Editorial Spreads (Enchanted Manuscripts)
       </p>
       <div style={{ display: "grid", gridTemplateColumns: "1fr", gap: 10 }}>
         {galleryMagazines.map((mag, i) => (
@@ -100,19 +111,29 @@ const GalleryModal = () => {
             aria-label={`Inspect ${mag.title}`}
             className="gallery-frame-btn"
             style={{
-              background: "hsla(250, 15%, 12%, 0.65)",
-              border: "1px solid hsl(250, 15%, 24%)",
+              background: "hsla(252, 16%, 13%, 0.85)",
+              border: "1px solid hsl(250, 16%, 26%)",
               overflow: "hidden",
               padding: 0,
               textAlign: "left",
               cursor: "zoom-in",
+              borderRadius: 2,
             }}
           >
-            <div style={{ padding: 6, background: "hsla(250, 12%, 10%, 0.5)" }}>
+            <div style={{ padding: 6, background: "hsla(255, 18%, 9%, 0.7)" }}>
               <MediaThumbnail src={mag.image} alt={mag.title} aspectHint="16 / 10" />
             </div>
-            <div style={{ padding: "6px 10px" }}>
-              <p style={{ ...modalText, fontSize: 12, opacity: 0.72 }}>{mag.title} 🔍</p>
+            <div style={{ padding: "8px 12px" }}>
+              <p
+                style={{
+                  fontFamily: "'IBM Plex Sans', sans-serif",
+                  fontSize: 13.5,
+                  fontWeight: 600,
+                  color: "hsl(40, 22%, 88%)",
+                }}
+              >
+                {mag.title} 🔍
+              </p>
             </div>
           </button>
         ))}
@@ -132,11 +153,7 @@ const GalleryModal = () => {
           border-color: hsl(38, 85%, 55%) !important;
         }
         .gallery-frame-btn:active {
-          transform: scale(0.985);
-        }
-        .gallery-frame-btn:focus-visible {
-          outline: 2px solid hsl(38, 85%, 55%);
-          outline-offset: 2px;
+          transform: scale(0.99);
         }
       `}</style>
     </div>

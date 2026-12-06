@@ -3,11 +3,19 @@ import { forgeWorks } from "@/data/media-works";
 import ImageLightbox from "@/components/ImageLightbox";
 import MediaThumbnail from "@/components/MediaThumbnail";
 
-const modalText: React.CSSProperties = {
-  fontFamily: "'MedievalSharp', serif",
-  color: "hsl(40, 25%, 78%)",
+const bodyText: React.CSSProperties = {
+  fontFamily: "'IBM Plex Sans', sans-serif",
+  color: "hsl(40, 22%, 88%)",
   fontSize: 14,
-  lineHeight: 1.7,
+  lineHeight: 1.65,
+};
+
+const flavorQuote: React.CSSProperties = {
+  fontFamily: "'MedievalSharp', serif",
+  fontStyle: "italic",
+  color: "hsl(40, 22%, 82%)",
+  fontSize: 15,
+  lineHeight: 1.55,
 };
 
 const ForgeModal = () => {
@@ -16,16 +24,16 @@ const ForgeModal = () => {
 
   return (
     <div>
-      <p style={{ ...modalText, fontStyle: "italic", marginBottom: 20, opacity: 0.85 }}>
-        &ldquo;In the heart of the town, raw vertices are hammered into magnificent 3D constructs...&rdquo;
+      <p style={{ ...flavorQuote, marginBottom: 18 }}>
+        &ldquo;In the heart of the village, raw vertices and candlelight are forged into 3D environments...&rdquo;
       </p>
 
       <div
         style={{
-          background: "hsla(250, 15%, 12%, 0.6)",
-          border: "1px solid hsl(250, 15%, 24%)",
+          background: "hsla(252, 16%, 13%, 0.85)",
+          border: "1px solid hsl(250, 16%, 26%)",
           overflow: "hidden",
-          boxShadow: "3px 3px 0 rgba(0,0,0,0.3)",
+          borderRadius: 2,
         }}
       >
         <button
@@ -37,37 +45,38 @@ const ForgeModal = () => {
             display: "block",
             width: "100%",
             padding: 6,
-            background: "hsla(250, 12%, 10%, 0.5)",
+            background: "hsla(255, 18%, 9%, 0.7)",
             border: "none",
             cursor: "zoom-in",
           }}
         >
-          <MediaThumbnail src={work.image} alt={work.alt} aspectHint="16 / 9" />
+          <MediaThumbnail src={work.image} alt={work.alt} aspectHint="16 / 9" fit="cover" />
         </button>
         <div style={{ padding: "14px 16px" }}>
           <p
             style={{
-              fontFamily: "'Press Start 2P', cursive",
-              fontSize: 9,
-              color: "hsl(40, 25%, 88%)",
+              fontFamily: "'IBM Plex Sans', sans-serif",
+              fontSize: 16,
+              fontWeight: 700,
+              color: "hsl(38, 88%, 64%)",
               marginBottom: 8,
-              lineHeight: 1.6,
+              lineHeight: 1.4,
             }}
           >
             🍺 {work.title} 🔍
           </p>
-          <p style={{ ...modalText, marginBottom: 12 }}>{work.description}</p>
-          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" as const }}>
+          <p style={{ ...bodyText, marginBottom: 12 }}>{work.description}</p>
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
             {work.tags.map((tag) => (
               <span
                 key={tag}
                 style={{
                   fontFamily: "'JetBrains Mono', monospace",
-                  fontSize: 9,
-                  padding: "3px 8px",
-                  background: "hsla(250, 15%, 20%, 0.8)",
-                  color: "hsl(25, 70%, 60%)",
-                  border: "1px solid hsl(250, 15%, 28%)",
+                  fontSize: 11.5,
+                  padding: "3px 9px",
+                  background: "hsla(250, 16%, 20%, 0.9)",
+                  color: "hsl(28, 85%, 70%)",
+                  border: "1px solid hsl(250, 16%, 32%)",
                 }}
               >
                 {tag}
@@ -89,12 +98,6 @@ const ForgeModal = () => {
         activeIndex={lightboxIdx}
         onChangeIndex={setLightboxIdx}
       />
-      <style>{`
-        .forge-preview-btn:focus-visible {
-          outline: 2px solid hsl(38, 85%, 55%);
-          outline-offset: -2px;
-        }
-      `}</style>
     </div>
   );
 };

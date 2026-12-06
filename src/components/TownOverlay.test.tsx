@@ -8,7 +8,7 @@ import { VILLAGERS } from "@/data/villagers";
 import { TOWN_BUILDINGS_LAYOUT } from "@/lib/town-buildings";
 
 describe("TownOverlay and QuickViewPortfolio", () => {
-  it("renders subtitle, visited ticks, clickable building guide, quests button, and unvisited compass", () => {
+  it("renders subtitle, collapsible building guide, quests button, and unvisited compass", () => {
     const onSelectBuilding = vi.fn();
     const onToggleQuickView = vi.fn();
     const onOpenQuestLog = vi.fn();
@@ -29,12 +29,14 @@ describe("TownOverlay and QuickViewPortfolio", () => {
     );
 
     expect(screen.getByText(/Shealtiel Masangkay/i)).toBeInTheDocument();
-    expect(screen.getByText(/1\/8 visited/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Open Quest Log \(1 of 8 visited\)/i })).toBeInTheDocument();
     expect(screen.getByText(/Town Square/i)).toBeInTheDocument();
     expect(screen.getByText(/Rowan — Town Greeter/i)).toBeInTheDocument();
     expect(screen.getByText(/⭐ LV 1/)).toBeInTheDocument();
     expect(screen.getByText(/🔮 0\/5/)).toBeInTheDocument();
 
+    // Open collapsible Landmarks drawer before selecting a building
+    fireEvent.click(screen.getByRole("button", { name: /Landmarks \(1\/8\)/i }));
     const towerBtns = screen.getAllByRole("button", { name: /Tower/i });
     fireEvent.click(towerBtns[0]);
     expect(onSelectBuilding).toHaveBeenCalledWith("wizard");
@@ -46,7 +48,7 @@ describe("TownOverlay and QuickViewPortfolio", () => {
     expect(onToggleQuickView).toHaveBeenCalledTimes(1);
   });
 
-  it("renders VillagerDialogueBox and cycles lines", () => {
+  it("renders VillagerDialogueBox as native dialog, cycles lines, and lets focused Close handle Enter/Space", () => {
     const onNext = vi.fn();
     const onClose = vi.fn();
     render(
@@ -61,7 +63,13 @@ describe("TownOverlay and QuickViewPortfolio", () => {
     expect(screen.getByText(new RegExp(VILLAGERS[0].lines[0].slice(0, 24)))).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Next/i }));
     expect(onNext).toHaveBeenCalledTimes(1);
-    fireEvent.click(screen.getByRole("button", { name: /Close/i }));
+
+    const closeBtn = screen.getByRole("button", { name: /Close/i });
+    closeBtn.focus();
+    fireEvent.keyDown(window, { key: "Enter" });
+    expect(onNext).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(closeBtn);
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
@@ -97,7 +105,7 @@ describe("TownOverlay and QuickViewPortfolio", () => {
     expect(screen.getByText(/Archmage-Rogue Royal Cloak/i)).toBeInTheDocument();
   });
 
-  it("supports night pin toggle and walk-in interior leave button", () => {
+  it("supports collapsible World Settings toggles and walk-in interior leave button", () => {
     const onToggleNightPin = vi.fn();
     const onToggleLowGraphics = vi.fn();
     const onExitInterior = vi.fn();
@@ -135,6 +143,7 @@ describe("TownOverlay and QuickViewPortfolio", () => {
     expect(screen.getByText(/Inside The Tavern/i)).toBeInTheDocument();
     expect(screen.getByText(/Adventurer's Dossier/i)).toBeInTheDocument();
 
+    fireEvent.click(screen.getByRole("button", { name: /Toggle world display settings/i }));
     fireEvent.click(screen.getByRole("button", { name: /📌 Night/i }));
     expect(onToggleNightPin).toHaveBeenCalledTimes(1);
 
@@ -147,10 +156,16 @@ describe("TownOverlay and QuickViewPortfolio", () => {
     expect(onExitInterior).toHaveBeenCalledTimes(1);
   });
 
-  it("renders all portfolio sections in QuickViewPortfolio and allows returning", () => {
+  it("renders all portfolio sections in QuickViewPortfolio, supports fallback notice, and allows returning", () => {
     const onBack = vi.fn();
-    render(<QuickViewPortfolio onBackToWorld={onBack} />);
+    render(
+      <QuickViewPortfolio
+        onBackToWorld={onBack}
+        fallbackNotice="3D realm graphics unavailable — showing Resume View."
+      />
+    );
 
+    expect(screen.getByText(/3D realm graphics unavailable/i)).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: /About & Background/i })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Featured Projects" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "GitHub Repositories" })).toBeInTheDocument();

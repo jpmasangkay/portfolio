@@ -1,25 +1,34 @@
 import { personalInfo, education, experience } from "@/data/portfolio-data";
 
-const modalText: React.CSSProperties = {
-  fontFamily: "'MedievalSharp', serif",
-  color: "hsl(40, 25%, 75%)",
+const bodyText: React.CSSProperties = {
+  fontFamily: "'IBM Plex Sans', sans-serif",
+  color: "hsl(40, 22%, 88%)",
   fontSize: 14,
-  lineHeight: 1.7,
+  lineHeight: 1.65,
+};
+
+const flavorQuote: React.CSSProperties = {
+  fontFamily: "'MedievalSharp', serif",
+  fontStyle: "italic",
+  color: "hsl(40, 22%, 82%)",
+  fontSize: 15,
+  lineHeight: 1.6,
 };
 
 const labelStyle: React.CSSProperties = {
-  fontFamily: "'Press Start 2P', cursive",
-  fontSize: 7,
-  color: "hsl(150, 40%, 45%)",
-  letterSpacing: "0.15em",
+  fontFamily: "'JetBrains Mono', monospace",
+  fontSize: 11.5,
+  fontWeight: 700,
+  color: "hsl(150, 60%, 66%)",
+  letterSpacing: "0.08em",
   marginBottom: 4,
-  textTransform: "uppercase" as const,
+  textTransform: "uppercase",
 };
 
 const valueStyle: React.CSSProperties = {
-  ...modalText,
-  color: "hsl(40, 25%, 85%)",
-  marginBottom: 16,
+  ...bodyText,
+  color: "hsl(40, 25%, 92%)",
+  marginBottom: 14,
 };
 
 const TavernModal = () => {
@@ -28,8 +37,8 @@ const TavernModal = () => {
   return (
     <div>
       {/* Intro */}
-      <p style={{ ...modalText, fontStyle: "italic", marginBottom: 20, opacity: 0.8 }}>
-        *The hooded figure leans in from the shadows and slides a worn dossier across the table...*
+      <p style={{ ...flavorQuote, marginBottom: 18 }}>
+        The hooded figure leans in from the candlelight and slides a worn dossier across the oak table...
       </p>
 
       {/* Stats grid */}
@@ -37,8 +46,8 @@ const TavernModal = () => {
         style={{
           display: "grid",
           gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
-          gap: 16,
-          marginBottom: 16,
+          gap: 14,
+          marginBottom: 14,
         }}
       >
         <div>
@@ -58,7 +67,7 @@ const TavernModal = () => {
           <p style={{ ...valueStyle, overflowWrap: "anywhere", wordBreak: "break-word" }}>
             <a
               href={`mailto:${personalInfo.email}`}
-              style={{ color: "hsl(38, 85%, 62%)", textDecoration: "none" }}
+              style={{ color: "hsl(38, 88%, 64%)", textDecoration: "underline", textUnderlineOffset: 3 }}
             >
               {personalInfo.email}
             </a>
@@ -74,13 +83,16 @@ const TavernModal = () => {
             display: "inline-flex",
             alignItems: "center",
             gap: 8,
-            padding: "8px 14px",
-            background: "hsla(150, 35%, 14%, 0.45)",
-            border: "1px solid hsla(150, 45%, 42%, 0.65)",
-            color: "hsl(150, 55%, 65%)",
-            fontFamily: "'JetBrains Mono', monospace",
-            fontSize: 12,
+            padding: "10px 16px",
+            minHeight: 42,
+            background: "hsl(38, 85%, 55%)",
+            border: "1px solid hsl(38, 92%, 68%)",
+            color: "hsl(255, 20%, 8%)",
+            fontFamily: "'IBM Plex Sans', sans-serif",
+            fontWeight: 700,
+            fontSize: 13.5,
             textDecoration: "none",
+            borderRadius: 2,
           }}
         >
           ⬇ Download 1-Page Resume (PDF)
@@ -88,20 +100,28 @@ const TavernModal = () => {
       </div>
 
       {/* Divider */}
-      <div style={{ height: 2, background: "linear-gradient(90deg, transparent, hsl(30, 25%, 28%), transparent)", margin: "20px 0" }} />
+      <div style={{ height: 1, background: "hsl(250, 16%, 24%)", margin: "20px 0" }} />
 
       {/* Experience */}
-      <p style={{ ...labelStyle, marginBottom: 12 }}>⚔️ Quest History</p>
+      <p style={{ ...labelStyle, marginBottom: 12 }}>⚔️ Quest History (Experience)</p>
       {experience.map((exp, i) => (
         <div key={i} style={{ marginBottom: 16 }}>
-          <p style={{ ...modalText, color: "hsl(38, 85%, 55%)", fontWeight: "bold", marginBottom: 4 }}>
+          <p style={{ ...bodyText, fontSize: 15, color: "hsl(38, 88%, 64%)", fontWeight: 700, marginBottom: 2 }}>
             {exp.title} — {exp.company}
           </p>
-          <p style={{ ...modalText, fontSize: 12, opacity: 0.6, marginBottom: 8 }}>{exp.period}</p>
-          <ul style={{ paddingLeft: 16, margin: 0 }}>
+          <p
+            style={{
+              fontFamily: "'JetBrains Mono', monospace",
+              fontSize: 12,
+              color: "hsl(250, 14%, 74%)",
+              marginBottom: 8,
+            }}
+          >
+            {exp.period}
+          </p>
+          <ul style={{ paddingLeft: 18, margin: 0, display: "grid", gap: 6 }}>
             {exp.duties.map((duty, j) => (
-              <li key={j} style={{ ...modalText, fontSize: 13, marginBottom: 4 }}>
-                <span style={{ color: "hsl(38, 85%, 55%)", fontSize: 10 }}>► </span>
+              <li key={j} style={{ ...bodyText, fontSize: 14 }}>
                 {duty}
               </li>
             ))}
@@ -110,17 +130,17 @@ const TavernModal = () => {
       ))}
 
       {/* Divider */}
-      <div style={{ height: 2, background: "linear-gradient(90deg, transparent, hsl(30, 25%, 28%), transparent)", margin: "20px 0" }} />
+      <div style={{ height: 1, background: "hsl(250, 16%, 24%)", margin: "20px 0" }} />
 
       {/* Education */}
-      <p style={{ ...labelStyle, marginBottom: 12 }}>📚 Training History</p>
+      <p style={{ ...labelStyle, marginBottom: 12 }}>📚 Training History (Education)</p>
       {education.map((edu, i) => (
         <div
           key={i}
           style={{
             marginBottom: 14,
-            paddingBottom: 10,
-            borderBottom: "1px solid hsla(250, 15%, 22%, 0.6)",
+            paddingBottom: 12,
+            borderBottom: "1px solid hsla(250, 16%, 24%, 0.7)",
           }}
         >
           <div
@@ -133,15 +153,22 @@ const TavernModal = () => {
             }}
           >
             <div>
-              <p style={{ ...modalText, color: "hsl(40, 25%, 88%)", fontWeight: 600 }}>{edu.degree}</p>
-              <p style={{ ...modalText, fontSize: 12, opacity: 0.68 }}>{edu.school}</p>
+              <p style={{ ...bodyText, color: "hsl(40, 25%, 92%)", fontWeight: 700 }}>{edu.degree}</p>
+              <p style={{ ...bodyText, fontSize: 13.5, color: "hsl(250, 14%, 76%)" }}>{edu.school}</p>
             </div>
-            <p style={{ ...modalText, fontSize: 11, color: "hsl(150, 40%, 45%)", whiteSpace: "nowrap" }}>
+            <p
+              style={{
+                fontFamily: "'JetBrains Mono', monospace",
+                fontSize: 12,
+                color: "hsl(150, 60%, 66%)",
+                whiteSpace: "nowrap",
+              }}
+            >
               {edu.years}
             </p>
           </div>
           {edu.details && (
-            <p style={{ ...modalText, fontSize: 12.5, opacity: 0.8, marginTop: 6 }}>
+            <p style={{ ...bodyText, fontSize: 13.5, color: "hsl(40, 18%, 82%)", marginTop: 6 }}>
               {edu.details}
             </p>
           )}

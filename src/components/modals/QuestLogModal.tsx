@@ -1,5 +1,6 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { personalInfo, type BuildingId } from "@/data/portfolio-data";
+import { copyTextToClipboard } from "@/lib/clipboard";
 import { SECRET_FINDS } from "@/lib/realm-progression";
 import { TOWN_BUILDINGS_LAYOUT } from "@/lib/town-buildings";
 import { ZONE_METADATA, type ZoneId } from "@/lib/town-zones";
@@ -19,8 +20,8 @@ interface QuestLogModalProps {
 }
 
 const modalText: React.CSSProperties = {
-  fontFamily: "'Space Grotesk', sans-serif",
-  color: "hsl(40, 25%, 84%)",
+  fontFamily: "'IBM Plex Sans', sans-serif",
+  color: "hsl(40, 22%, 88%)",
   fontSize: 14,
   lineHeight: 1.6,
 };
@@ -38,7 +39,7 @@ const QuestLogModal = ({
   onJumpToBuilding,
   onOpenQuickView,
 }: QuestLogModalProps) => {
-  const [copied, setCopied] = useState(false);
+  const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
   const [copyMsg, setCopyMsg] = useState("");
   const copyTimerRef = useRef<number | null>(null);
   const lastMsgRef = useRef("");
@@ -49,24 +50,26 @@ const QuestLogModal = ({
   const outskirtZones: ZoneId[] = ["forest", "lakeside", "ruins"];
   const outskirtCount = outskirtZones.filter((z) => visitedZones.has(z)).length;
 
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
   const handleCopyEmail = async () => {
     if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
-    let ok = false;
-    try {
-      await navigator.clipboard.writeText(personalInfo.email);
-      ok = true;
-    } catch {
-      ok = false;
-    }
+    const ok = await copyTextToClipboard(personalInfo.email);
     let msg = ok ? "Copied" : "Copy failed";
     if (msg === lastMsgRef.current) msg += "\u00A0";
     lastMsgRef.current = msg;
-    setCopied(ok);
+    setCopyState(ok ? "copied" : "failed");
     setCopyMsg(msg);
     copyTimerRef.current = window.setTimeout(() => {
-      setCopied(false);
+      setCopyState("idle");
       setCopyMsg("");
-    }, 2000);
+    }, 2200);
   };
 
   return (
@@ -74,10 +77,10 @@ const QuestLogModal = ({
       {/* Main Quest: Visit all 8 places */}
       <div
         style={{
-          background: "hsla(250, 15%, 14%, 0.7)",
+          background: "hsla(252, 16%, 14%, 0.85)",
           border: mainQuestComplete
             ? "1px solid hsl(150, 55%, 45%)"
-            : "1px solid hsl(250, 15%, 26%)",
+            : "1px solid hsl(250, 16%, 28%)",
           padding: "14px 16px",
         }}
       >
@@ -93,10 +96,13 @@ const QuestLogModal = ({
         >
           <p
             style={{
-              fontFamily: "'Press Start 2P', cursive",
-              fontSize: 9,
-              color: mainQuestComplete ? "hsl(150, 60%, 58%)" : "hsl(38, 85%, 55%)",
+              fontFamily: "'JetBrains Mono', monospace",
+              fontSize: 12.5,
+              fontWeight: 700,
+              color: mainQuestComplete ? "hsl(150, 62%, 66%)" : "hsl(38, 88%, 62%)",
               lineHeight: 1.5,
+              textTransform: "uppercase",
+              letterSpacing: "0.04em",
             }}
           >
             {mainQuestComplete ? "✓" : "📜"} Main Quest: Explore All 8 Places
@@ -104,8 +110,10 @@ const QuestLogModal = ({
           <span
             style={{
               fontFamily: "'JetBrains Mono', monospace",
-              fontSize: 12,
-              color: mainQuestComplete ? "hsl(150, 60%, 58%)" : "hsl(38, 85%, 60%)",
+              fontSize: 12.5,
+              fontWeight: 700,
+              color: mainQuestComplete ? "hsl(150, 62%, 66%)" : "hsl(38, 88%, 64%)",
+              fontVariantNumeric: "tabular-nums",
             }}
           >
             {visitedCount}/{totalLandmarks}
@@ -116,7 +124,7 @@ const QuestLogModal = ({
           style={{
             display: "grid",
             gridTemplateColumns: "repeat(auto-fit, minmax(175px, 1fr))",
-            gap: 6,
+            gap: 8,
           }}
         >
           {TOWN_BUILDINGS_LAYOUT.map((b) => {
@@ -130,24 +138,28 @@ const QuestLogModal = ({
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "space-between",
-                  padding: "7px 10px",
+                  padding: "9px 12px",
+                  minHeight: 40,
                   background: done
                     ? "hsla(150, 35%, 16%, 0.45)"
-                    : "hsla(252, 18%, 12%, 0.75)",
-                  border: "1px solid hsl(250, 15%, 24%)",
-                  color: "hsl(40, 25%, 88%)",
-                  fontSize: 13,
+                    : "hsla(252, 18%, 12%, 0.85)",
+                  border: "1px solid hsl(250, 16%, 28%)",
+                  color: "hsl(40, 25%, 92%)",
+                  fontSize: 13.5,
+                  fontFamily: "'IBM Plex Sans', sans-serif",
                   cursor: "pointer",
                   textAlign: "left",
+                  borderRadius: 2,
                 }}
               >
                 <span>
                   {b.emoji} {b.shortName}
                 </span>
                 <span
+                  aria-label={done ? "Visited" : "Unvisited"}
                   style={{
                     fontFamily: "'JetBrains Mono', monospace",
-                    color: done ? "hsl(150, 60%, 58%)" : "hsl(250, 10%, 50%)",
+                    color: done ? "hsl(150, 62%, 66%)" : "hsl(250, 14%, 74%)",
                   }}
                 >
                   {done ? "✓" : "○"}
@@ -161,36 +173,39 @@ const QuestLogModal = ({
       {/* Outskirts & Greeter Checklist */}
       <div
         style={{
-          background: "hsla(250, 15%, 14%, 0.6)",
-          border: "1px solid hsl(250, 15%, 24%)",
-          padding: "12px 16px",
+          background: "hsla(252, 16%, 14%, 0.78)",
+          border: "1px solid hsl(250, 16%, 26%)",
+          padding: "14px 16px",
           display: "grid",
           gap: 8,
         }}
       >
         <p
           style={{
-            fontFamily: "'Press Start 2P', cursive",
-            fontSize: 8.5,
-            color: "hsl(150, 45%, 55%)",
-            marginBottom: 4,
+            fontFamily: "'JetBrains Mono', monospace",
+            fontSize: 12,
+            fontWeight: 700,
+            color: "hsl(150, 60%, 66%)",
+            textTransform: "uppercase",
+            letterSpacing: "0.06em",
+            marginBottom: 2,
           }}
         >
           🧭 Realm Expeditions
         </p>
         <div style={{ ...modalText, fontSize: 13.5, display: "flex", justifyContent: "space-between" }}>
           <span>🧭 Speak with Rowan the Greeter</span>
-          <span style={{ color: greetedByRowan ? "hsl(150, 60%, 58%)" : "hsl(250, 10%, 55%)" }}>
+          <span style={{ color: greetedByRowan ? "hsl(150, 62%, 68%)" : "hsl(250, 14%, 76%)" }}>
             {greetedByRowan ? "✓ Done" : "Pending"}
           </span>
         </div>
         <div style={{ ...modalText, fontSize: 13.5, display: "flex", justifyContent: "space-between" }}>
           <span>🗺️ Discover the 3 Outskirt Zones</span>
-          <span style={{ color: outskirtCount === 3 ? "hsl(150, 60%, 58%)" : "hsl(38, 85%, 60%)" }}>
+          <span style={{ color: outskirtCount === 3 ? "hsl(150, 62%, 68%)" : "hsl(38, 88%, 64%)" }}>
             {outskirtCount}/3
           </span>
         </div>
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 4 }}>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 2 }}>
           {outskirtZones.map((zid) => {
             const z = ZONE_METADATA[zid];
             const found = visitedZones.has(zid);
@@ -199,11 +214,11 @@ const QuestLogModal = ({
                 key={zid}
                 style={{
                   fontFamily: "'JetBrains Mono', monospace",
-                  fontSize: 11,
-                  padding: "4px 8px",
-                  border: "1px solid hsl(250, 15%, 26%)",
-                  background: found ? "hsla(150, 35%, 16%, 0.45)" : "hsla(252, 18%, 11%, 0.7)",
-                  color: found ? "hsl(150, 60%, 65%)" : "hsl(250, 10%, 58%)",
+                  fontSize: 12,
+                  padding: "4px 9px",
+                  border: "1px solid hsl(250, 16%, 28%)",
+                  background: found ? "hsla(150, 35%, 16%, 0.45)" : "hsla(252, 18%, 12%, 0.8)",
+                  color: found ? "hsl(150, 62%, 68%)" : "hsl(250, 14%, 76%)",
                 }}
               >
                 {z.emoji} {z.name} {found ? "✓" : ""}
@@ -215,8 +230,8 @@ const QuestLogModal = ({
         <div
           style={{
             marginTop: 8,
-            paddingTop: 8,
-            borderTop: "1px solid hsla(250, 15%, 26%, 0.65)",
+            paddingTop: 10,
+            borderTop: "1px solid hsla(250, 16%, 28%, 0.7)",
             display: "grid",
             gap: 6,
           }}
@@ -227,28 +242,28 @@ const QuestLogModal = ({
               style={{
                 color:
                   foundSecrets.size === SECRET_FINDS.length
-                    ? "hsl(150, 60%, 58%)"
-                    : "hsl(38, 85%, 60%)",
+                    ? "hsl(150, 62%, 68%)"
+                    : "hsl(38, 88%, 64%)",
               }}
             >
               {foundSecrets.size}/{SECRET_FINDS.length}
             </span>
           </div>
-          <div style={{ display: "grid", gap: 4 }}>
+          <div style={{ display: "grid", gap: 5 }}>
             {SECRET_FINDS.map((sec) => {
               const collected = foundSecrets.has(sec.id);
               return (
                 <div
                   key={sec.id}
                   style={{
-                    fontFamily: "'Space Grotesk', sans-serif",
-                    fontSize: 12,
-                    padding: "5px 8px",
-                    border: "1px solid hsl(250, 15%, 23%)",
+                    fontFamily: "'IBM Plex Sans', sans-serif",
+                    fontSize: 13,
+                    padding: "6px 10px",
+                    border: "1px solid hsl(250, 16%, 25%)",
                     background: collected
-                      ? "hsla(150, 35%, 14%, 0.4)"
-                      : "hsla(252, 18%, 10%, 0.65)",
-                    color: collected ? "hsl(150, 60%, 70%)" : "hsl(250, 10%, 62%)",
+                      ? "hsla(150, 35%, 14%, 0.45)"
+                      : "hsla(252, 18%, 11%, 0.78)",
+                    color: collected ? "hsl(150, 62%, 72%)" : "hsl(250, 14%, 78%)",
                     display: "flex",
                     justifyContent: "space-between",
                     gap: 8,
@@ -257,7 +272,7 @@ const QuestLogModal = ({
                   <span>
                     {collected ? `${sec.emoji} ${sec.name}` : `❓ ${sec.hint}`}
                   </span>
-                  <span style={{ fontFamily: "'JetBrains Mono', monospace" }}>
+                  <span style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 12 }}>
                     {collected ? "✓" : "+75 XP"}
                   </span>
                 </div>
@@ -269,8 +284,8 @@ const QuestLogModal = ({
         <p
           style={{
             fontFamily: "'JetBrains Mono', monospace",
-            fontSize: 11.5,
-            color: "hsl(38, 85%, 62%)",
+            fontSize: 12,
+            color: "hsl(38, 88%, 64%)",
             marginTop: 4,
           }}
         >
@@ -282,21 +297,22 @@ const QuestLogModal = ({
       <div
         style={{
           background: mainQuestComplete
-            ? "hsla(38, 45%, 15%, 0.45)"
-            : "hsla(250, 15%, 12%, 0.5)",
+            ? "hsla(38, 42%, 14%, 0.48)"
+            : "hsla(252, 16%, 12%, 0.75)",
           border: mainQuestComplete
             ? "1px solid hsl(38, 85%, 55%)"
-            : "1px dashed hsl(250, 15%, 28%)",
+            : "1px dashed hsl(250, 16%, 34%)",
           padding: "14px 16px",
         }}
       >
         <p
           style={{
-            fontFamily: "'Press Start 2P', cursive",
-            fontSize: 8.5,
-            color: mainQuestComplete ? "hsl(38, 85%, 60%)" : "hsl(250, 10%, 55%)",
+            fontFamily: "'JetBrains Mono', monospace",
+            fontSize: 12.5,
+            fontWeight: 700,
+            color: mainQuestComplete ? "hsl(38, 88%, 64%)" : "hsl(250, 14%, 78%)",
             marginBottom: 8,
-            lineHeight: 1.6,
+            lineHeight: 1.5,
           }}
         >
           {mainQuestComplete
@@ -305,11 +321,11 @@ const QuestLogModal = ({
         </p>
 
         {!mainQuestComplete ? (
-          <p style={{ ...modalText, fontSize: 13, opacity: 0.78 }}>
+          <p style={{ ...modalText, fontSize: 13.5, color: "hsl(40, 18%, 84%)" }}>
             Visit all 8 town landmarks to unlock the{" "}
-            <strong style={{ color: "hsl(38, 85%, 62%)" }}>Emerald &amp; Gold Royal Cloak</strong>{" "}
+            <strong style={{ color: "hsl(38, 88%, 64%)" }}>Emerald &amp; Gold Royal Cloak</strong>{" "}
             for your character and the{" "}
-            <strong style={{ color: "hsl(38, 85%, 62%)" }}>Hire Me Commission Scroll</strong>.
+            <strong style={{ color: "hsl(38, 88%, 64%)" }}>Hire Me Commission Scroll</strong>.
           </p>
         ) : (
           <div style={{ display: "grid", gap: 12 }}>
@@ -321,8 +337,8 @@ const QuestLogModal = ({
                 justifyContent: "space-between",
                 gap: 10,
                 padding: "10px 12px",
-                background: "hsla(255, 20%, 10%, 0.6)",
-                border: "1px solid hsla(38, 85%, 55%, 0.35)",
+                background: "hsla(255, 20%, 10%, 0.75)",
+                border: "1px solid hsla(38, 85%, 55%, 0.4)",
               }}
             >
               <span style={{ ...modalText, fontSize: 13.5 }}>
@@ -332,13 +348,18 @@ const QuestLogModal = ({
                 type="button"
                 onClick={onToggleCloak}
                 style={{
-                  fontFamily: "'Press Start 2P', cursive",
-                  fontSize: 8,
-                  padding: "7px 10px",
+                  fontFamily: "'JetBrains Mono', monospace",
+                  fontSize: 12,
+                  fontWeight: 700,
+                  padding: "8px 12px",
+                  minHeight: 40,
                   cursor: "pointer",
-                  background: cloakEquipped ? "hsl(150, 45%, 35%)" : "hsl(38, 85%, 55%)",
-                  color: cloakEquipped ? "hsl(40, 25%, 94%)" : "hsl(255, 20%, 8%)",
-                  border: "1px solid hsla(40, 25%, 80%, 0.3)",
+                  background: cloakEquipped ? "hsl(150, 48%, 26%)" : "hsl(38, 85%, 55%)",
+                  color: cloakEquipped ? "hsl(40, 25%, 96%)" : "hsl(255, 20%, 8%)",
+                  border: cloakEquipped
+                    ? "1px solid hsl(150, 55%, 48%)"
+                    : "1px solid hsl(38, 92%, 68%)",
+                  borderRadius: 2,
                 }}
               >
                 {cloakEquipped ? "✓ Equipped" : "Equip Cloak"}
@@ -348,21 +369,22 @@ const QuestLogModal = ({
             <div
               style={{
                 padding: "12px",
-                background: "hsla(255, 20%, 10%, 0.65)",
-                border: "1px solid hsla(38, 85%, 55%, 0.35)",
+                background: "hsla(255, 20%, 10%, 0.78)",
+                border: "1px solid hsla(38, 85%, 55%, 0.4)",
               }}
             >
               <p
                 style={{
-                  fontFamily: "'Press Start 2P', cursive",
-                  fontSize: 8,
-                  color: "hsl(38, 85%, 60%)",
+                  fontFamily: "'JetBrains Mono', monospace",
+                  fontSize: 12,
+                  fontWeight: 700,
+                  color: "hsl(38, 88%, 64%)",
                   marginBottom: 8,
                 }}
               >
                 📜 HIRE ME — OJT &amp; JUNIOR DEV COMMISSION
               </p>
-              <p style={{ ...modalText, fontSize: 13.5, marginBottom: 10 }}>
+              <p style={{ ...modalText, fontSize: 13.5, marginBottom: 12 }}>
                 <strong>{personalInfo.name}</strong> is seeking an OJT / Junior Software or Web
                 Developer role (TypeScript, React, PHP/Laravel, SQL, C++, Unity). Based in{" "}
                 {personalInfo.location}.
@@ -371,13 +393,17 @@ const QuestLogModal = ({
                 <a
                   href={`mailto:${personalInfo.email}?subject=OJT%20%2F%20Developer%20Opportunity`}
                   style={{
-                    padding: "7px 11px",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    padding: "8px 14px",
+                    minHeight: 40,
                     background: "hsl(38, 85%, 55%)",
                     color: "hsl(255, 20%, 8%)",
                     textDecoration: "none",
                     fontFamily: "'JetBrains Mono', monospace",
-                    fontSize: 11.5,
+                    fontSize: 12,
                     fontWeight: 700,
+                    borderRadius: 2,
                   }}
                 >
                   ✉ Email Shealtiel
@@ -386,26 +412,46 @@ const QuestLogModal = ({
                   <button
                     type="button"
                     onClick={handleCopyEmail}
-                    data-copied={copied ? "" : undefined}
+                    data-copied={copyState === "copied" ? "" : undefined}
+                    data-failed={copyState === "failed" ? "" : undefined}
                     style={{
-                      padding: "7px 11px",
+                      padding: "8px 12px",
+                      minHeight: 40,
                       background: "hsl(252, 16%, 16%)",
-                      border: "1px solid hsl(250, 15%, 30%)",
-                      color: "hsl(40, 25%, 88%)",
+                      border:
+                        copyState === "copied"
+                          ? "1px solid hsl(150, 58%, 52%)"
+                          : copyState === "failed"
+                          ? "1px solid hsl(0, 68%, 58%)"
+                          : "1px solid hsl(250, 16%, 32%)",
+                      color:
+                        copyState === "copied"
+                          ? "hsl(150, 62%, 68%)"
+                          : copyState === "failed"
+                          ? "hsl(0, 78%, 74%)"
+                          : "hsl(40, 25%, 92%)",
                       cursor: "pointer",
                       fontFamily: "'JetBrains Mono', monospace",
-                      fontSize: 11.5,
+                      fontSize: 12,
+                      borderRadius: 2,
                     }}
                   >
-                    {copied ? "✓ Email Copied" : "Copy Email"}
+                    {copyState === "copied"
+                      ? "✓ Email Copied"
+                      : copyState === "failed"
+                      ? "✕ Copy failed"
+                      : "Copy Email"}
                   </button>
                   <span
                     role="status"
                     aria-live="polite"
                     style={{
                       fontFamily: "'JetBrains Mono', monospace",
-                      fontSize: 11,
-                      color: "hsl(150, 60%, 62%)",
+                      fontSize: 12,
+                      color:
+                        copyState === "failed"
+                          ? "hsl(0, 78%, 74%)"
+                          : "hsl(150, 62%, 68%)",
                       opacity: copyMsg ? 1 : 0,
                       width: copyMsg ? "auto" : 0,
                       overflow: "hidden",
@@ -418,13 +464,15 @@ const QuestLogModal = ({
                   type="button"
                   onClick={onOpenQuickView}
                   style={{
-                    padding: "7px 11px",
+                    padding: "8px 12px",
+                    minHeight: 40,
                     background: "hsl(252, 16%, 16%)",
-                    border: "1px solid hsl(250, 15%, 30%)",
-                    color: "hsl(150, 55%, 62%)",
+                    border: "1px solid hsl(250, 16%, 32%)",
+                    color: "hsl(150, 62%, 68%)",
                     cursor: "pointer",
                     fontFamily: "'JetBrains Mono', monospace",
-                    fontSize: 11.5,
+                    fontSize: 12,
+                    borderRadius: 2,
                   }}
                 >
                   📄 Plain Resume View
@@ -433,13 +481,17 @@ const QuestLogModal = ({
                   href={`${import.meta.env.BASE_URL}${personalInfo.resumePdf}`}
                   download={personalInfo.resumePdf}
                   style={{
-                    padding: "7px 11px",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    padding: "8px 12px",
+                    minHeight: 40,
                     background: "hsl(252, 16%, 16%)",
-                    border: "1px solid hsla(150, 45%, 42%, 0.6)",
-                    color: "hsl(150, 55%, 62%)",
+                    border: "1px solid hsla(150, 50%, 46%, 0.65)",
+                    color: "hsl(150, 62%, 68%)",
                     textDecoration: "none",
                     fontFamily: "'JetBrains Mono', monospace",
-                    fontSize: 11.5,
+                    fontSize: 12,
+                    borderRadius: 2,
                   }}
                 >
                   ⬇ Download PDF

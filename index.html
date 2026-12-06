@@ -6,7 +6,7 @@
     <link rel="icon" type="image/svg+xml" href="./portfolio.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=MedievalSharp&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=MedievalSharp&family=JetBrains+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
     <title>Shealtiel Masangkay — Adventurer's Portfolio</title>
     <meta name="description" content="Interactive 3D voxel portfolio for Shealtiel John Paul A. Masangkay — CS student, Full-Stack Web Developer, and Game Creator based in Lucena City, Philippines." />
     <meta name="author" content="Shealtiel John Paul A. Masangkay" />
@@ -39,17 +39,18 @@
       #boot-splash {
         position: fixed;
         inset: 0;
-        z-index: 60;
+        z-index: 200;
         display: flex;
         align-items: center;
         justify-content: center;
         padding: 20px;
         background: #0a0812;
         transition: opacity 0.28s ease;
-        pointer-events: none;
+        pointer-events: auto;
       }
       #boot-splash.is-ready {
         opacity: 0;
+        pointer-events: none;
       }
       .boot-card {
         width: min(360px, 100%);
@@ -71,7 +72,9 @@
       .boot-subtitle {
         margin: 0 0 16px;
         font-size: 13px;
-        color: #cbc4da;
+        line-height: 1.45;
+        color: #d4cde3;
+        text-wrap: balance;
       }
       .boot-bar-track {
         width: 100%;
@@ -160,6 +163,21 @@
         </div>
       </div>
     </div>
+    <script>
+      (function () {
+        try {
+          var params = new URLSearchParams(window.location.search);
+          if (
+            params.get("view") === "quick" ||
+            params.get("mode") === "resume" ||
+            window.location.hash.indexOf("#qv-") === 0
+          ) {
+            var el = document.getElementById("boot-splash");
+            if (el) el.remove();
+          }
+        } catch (e) {}
+      })();
+    </script>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

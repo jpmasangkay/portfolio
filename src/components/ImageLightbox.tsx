@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef } from "react";
+import { useCallback, useEffect, useId, useRef } from "react";
 
 export interface LightboxImage {
   src: string;
@@ -15,22 +15,45 @@ interface ImageLightboxProps {
 
 const ImageLightbox = ({ items, activeIndex, onChangeIndex }: ImageLightboxProps) => {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const prevFocusRef = useRef<HTMLElement | null>(null);
   const titleId = useId();
   const isOpen = activeIndex !== null && activeIndex >= 0 && activeIndex < items.length;
   const current = isOpen ? items[activeIndex] : null;
+
+  const closeLightbox = useCallback(() => {
+    const dialog = dialogRef.current;
+    if (dialog?.open && typeof dialog.close === "function") {
+      dialog.close();
+      return;
+    }
+    if (dialog) {
+      dialog.removeAttribute("open");
+    }
+    onChangeIndex(null);
+  }, [onChangeIndex]);
 
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
 
     if (isOpen && !dialog.open) {
+      prevFocusRef.current = document.activeElement as HTMLElement | null;
       if (typeof dialog.showModal === "function") {
         dialog.showModal();
       } else {
         dialog.setAttribute("open", "");
       }
-    } else if (!isOpen && dialog.open) {
-      dialog.close();
+    } else if (!isOpen) {
+      if (dialog.open && typeof dialog.close === "function") {
+        dialog.close();
+      } else {
+        dialog.removeAttribute("open");
+      }
+      const prev = prevFocusRef.current;
+      prevFocusRef.current = null;
+      if (prev && typeof prev.focus === "function" && prev.isConnected) {
+        prev.focus();
+      }
     }
   }, [isOpen]);
 
@@ -43,7 +66,7 @@ const ImageLightbox = ({ items, activeIndex, onChangeIndex }: ImageLightboxProps
       onChangeIndex(null);
     };
 
-    // Fallback light-dismiss for browsers without native dialog closedby support
+    // Fallback light-dismiss for browsers without native dialog closedby support (e.g. Safari, Firefox <141)
     let pressedOutside = false;
     const isOutside = (e: PointerEvent) => {
       const r = dialog.getBoundingClientRect();
@@ -55,13 +78,22 @@ const ImageLightbox = ({ items, activeIndex, onChangeIndex }: ImageLightboxProps
       );
     };
     const onPointerDown = (e: PointerEvent) => {
-      if (!("closedBy" in HTMLDialogElement.prototype)) {
+      e.stopPropagation();
+      if (!("closedBy" in HTMLDialogElement.prototype) && e.target === dialog) {
         pressedOutside = isOutside(e);
+      } else {
+        pressedOutside = false;
       }
     };
     const onPointerUp = (e: PointerEvent) => {
-      if (!("closedBy" in HTMLDialogElement.prototype) && pressedOutside && isOutside(e)) {
-        dialog.close();
+      e.stopPropagation();
+      if (
+        !("closedBy" in HTMLDialogElement.prototype) &&
+        e.target === dialog &&
+        pressedOutside &&
+        isOutside(e)
+      ) {
+        closeLightbox();
       }
       pressedOutside = false;
     };
@@ -74,7 +106,7 @@ const ImageLightbox = ({ items, activeIndex, onChangeIndex }: ImageLightboxProps
       dialog.removeEventListener("pointerdown", onPointerDown);
       dialog.removeEventListener("pointerup", onPointerUp);
     };
-  }, [onChangeIndex]);
+  }, [onChangeIndex, closeLightbox]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -82,11 +114,7 @@ const ImageLightbox = ({ items, activeIndex, onChangeIndex }: ImageLightboxProps
       if (e.key === "Escape") {
         e.preventDefault();
         e.stopImmediatePropagation();
-        if (dialogRef.current?.open && typeof dialogRef.current.close === "function") {
-          dialogRef.current.close();
-        } else {
-          onChangeIndex(null);
-        }
+        closeLightbox();
       } else if (items.length > 1 && e.key === "ArrowLeft") {
         e.preventDefault();
         onChangeIndex((activeIndex! - 1 + items.length) % items.length);
@@ -97,24 +125,29 @@ const ImageLightbox = ({ items, activeIndex, onChangeIndex }: ImageLightboxProps
     };
     window.addEventListener("keydown", handleKeyDown, true);
     return () => window.removeEventListener("keydown", handleKeyDown, true);
-  }, [isOpen, activeIndex, items.length, onChangeIndex]);
+  }, [isOpen, activeIndex, items.length, onChangeIndex, closeLightbox]);
 
   return (
     <dialog
       ref={dialogRef}
       data-lightbox="true"
+      aria-modal="true"
       {...({ closedby: "any" } as Record<string, string>)}
       aria-labelledby={titleId}
       className="lightbox-dialog"
+      onClick={(e) => {
+        e.stopPropagation();
+      }}
       style={{
         margin: "auto",
         maxWidth: "min(92vw, 960px)",
         maxHeight: "90dvh",
         padding: 0,
         background: "hsl(252, 18%, 10%)",
-        color: "hsl(40, 25%, 88%)",
+        color: "hsl(40, 25%, 90%)",
         border: "2px solid hsl(38, 85%, 55%)",
-        boxShadow: "0 18px 48px rgba(0, 0, 0, 0.75)",
+        borderRadius: 2,
+        boxShadow: "0 18px 48px rgba(0, 0, 0, 0.78)",
       }}
     >
       {current && (
@@ -126,16 +159,18 @@ const ImageLightbox = ({ items, activeIndex, onChangeIndex }: ImageLightboxProps
               justifyContent: "space-between",
               gap: 12,
               padding: "10px 14px",
-              borderBottom: "1px solid hsl(250, 15%, 22%)",
+              borderBottom: "1px solid hsl(250, 15%, 24%)",
             }}
           >
             <h3
               id={titleId}
               style={{
-                fontFamily: "'Press Start 2P', cursive",
-                fontSize: "clamp(8px, 1.8vw, 10px)",
-                color: "hsl(38, 85%, 55%)",
-                lineHeight: 1.5,
+                fontFamily: "'IBM Plex Sans', sans-serif",
+                fontSize: "clamp(14px, 2vw, 16px)",
+                fontWeight: 700,
+                color: "hsl(38, 88%, 62%)",
+                lineHeight: 1.4,
+                margin: 0,
               }}
             >
               {current.title}
@@ -143,16 +178,18 @@ const ImageLightbox = ({ items, activeIndex, onChangeIndex }: ImageLightboxProps
             </h3>
             <button
               type="button"
-              onClick={() => dialogRef.current?.close()}
+              onClick={closeLightbox}
               aria-label="Close image preview"
               style={{
-                fontFamily: "'Press Start 2P', cursive",
-                fontSize: 10,
-                color: "hsl(40, 20%, 82%)",
+                fontFamily: "'JetBrains Mono', monospace",
+                fontSize: 15,
+                fontWeight: 700,
+                color: "hsl(40, 25%, 90%)",
                 background: "hsl(250, 15%, 18%)",
-                border: "1px solid hsl(250, 15%, 30%)",
-                minWidth: 36,
-                minHeight: 36,
+                border: "1px solid hsl(250, 16%, 34%)",
+                minWidth: 44,
+                minHeight: 44,
+                borderRadius: 2,
                 cursor: "pointer",
               }}
             >
@@ -172,6 +209,7 @@ const ImageLightbox = ({ items, activeIndex, onChangeIndex }: ImageLightboxProps
             <img
               src={current.src}
               alt={current.alt}
+              decoding="async"
               style={{
                 maxWidth: "100%",
                 maxHeight: "68dvh",
@@ -186,16 +224,16 @@ const ImageLightbox = ({ items, activeIndex, onChangeIndex }: ImageLightboxProps
           {(current.description || items.length > 1) && (
             <div
               style={{
-                padding: "10px 14px",
+                padding: "12px 14px",
                 display: "flex",
                 flexWrap: "wrap",
                 alignItems: "center",
                 justifyContent: "space-between",
                 gap: 10,
-                borderTop: "1px solid hsl(250, 15%, 20%)",
+                borderTop: "1px solid hsl(250, 15%, 22%)",
               }}
             >
-              <p style={{ fontSize: 13.5, color: "hsl(40, 20%, 78%)", margin: 0 }}>
+              <p style={{ fontSize: 14, color: "hsl(40, 20%, 84%)", margin: 0 }}>
                 {current.description}
               </p>
               {items.length > 1 && (
@@ -206,12 +244,14 @@ const ImageLightbox = ({ items, activeIndex, onChangeIndex }: ImageLightboxProps
                       onChangeIndex((activeIndex! - 1 + items.length) % items.length)
                     }
                     style={{
-                      padding: "6px 10px",
+                      padding: "8px 14px",
+                      minHeight: 44,
                       background: "hsl(250, 15%, 16%)",
-                      border: "1px solid hsl(250, 15%, 28%)",
-                      color: "hsl(40, 25%, 88%)",
+                      border: "1px solid hsl(250, 16%, 32%)",
+                      color: "hsl(40, 25%, 90%)",
                       fontFamily: "'JetBrains Mono', monospace",
-                      fontSize: 12,
+                      fontSize: 12.5,
+                      borderRadius: 2,
                       cursor: "pointer",
                     }}
                   >
@@ -221,12 +261,14 @@ const ImageLightbox = ({ items, activeIndex, onChangeIndex }: ImageLightboxProps
                     type="button"
                     onClick={() => onChangeIndex((activeIndex! + 1) % items.length)}
                     style={{
-                      padding: "6px 10px",
+                      padding: "8px 14px",
+                      minHeight: 44,
                       background: "hsl(250, 15%, 16%)",
-                      border: "1px solid hsl(250, 15%, 28%)",
-                      color: "hsl(40, 25%, 88%)",
+                      border: "1px solid hsl(250, 16%, 32%)",
+                      color: "hsl(40, 25%, 90%)",
                       fontFamily: "'JetBrains Mono', monospace",
-                      fontSize: 12,
+                      fontSize: 12.5,
+                      borderRadius: 2,
                       cursor: "pointer",
                     }}
                   >

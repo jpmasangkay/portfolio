@@ -1,11 +1,12 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { personalInfo } from "@/data/portfolio-data";
+import { copyTextToClipboard } from "@/lib/clipboard";
 
-const modalText: React.CSSProperties = {
-  fontFamily: "'MedievalSharp', serif",
-  color: "hsl(40, 25%, 75%)",
-  fontSize: 14,
-  lineHeight: 1.7,
+const bodyText: React.CSSProperties = {
+  fontFamily: "'IBM Plex Sans', sans-serif",
+  color: "hsl(40, 22%, 88%)",
+  fontSize: 14.5,
+  lineHeight: 1.6,
 };
 
 const ExitModal = () => {
@@ -15,16 +16,18 @@ const ExitModal = () => {
   const lastMsgRef = useRef("");
   const resumeHref = `${import.meta.env.BASE_URL}${personalInfo.resumePdf}`;
 
+  useEffect(() => {
+    return () => {
+      if (timerRef.current !== null) {
+        window.clearTimeout(timerRef.current);
+      }
+    };
+  }, []);
+
   const handleCopyEmail = async () => {
     if (timerRef.current !== null) window.clearTimeout(timerRef.current);
-    let ok = false;
-    try {
-      await navigator.clipboard.writeText(personalInfo.email);
-      ok = true;
-    } catch {
-      ok = false;
-    }
-    let msg = ok ? "Copied" : "Copy failed";
+    const ok = await copyTextToClipboard(personalInfo.email);
+    let msg = ok ? "Copied" : "Copy failed — select email below";
     if (msg === lastMsgRef.current) msg += "\u00A0";
     lastMsgRef.current = msg;
     setCopyState(ok ? "copied" : "failed");
@@ -32,119 +35,126 @@ const ExitModal = () => {
     timerRef.current = window.setTimeout(() => {
       setCopyState("idle");
       setCopyMsg("");
-    }, 2000);
+    }, 2400);
   };
 
   return (
     <div style={{ textAlign: "center" }}>
-      <p style={{ fontSize: 36, marginBottom: 12 }}>🕊️</p>
+      <p aria-hidden="true" style={{ fontSize: 36, marginBottom: 10 }}>🕊️</p>
       <p
         style={{
           fontFamily: "'Press Start 2P', cursive",
-          fontSize: 10,
-          color: "hsl(38, 85%, 55%)",
-          marginBottom: 16,
-          lineHeight: 2,
+          fontSize: 12,
+          color: "hsl(38, 88%, 62%)",
+          marginBottom: 12,
+          lineHeight: 1.7,
         }}
       >
-        Leaving so soon?
+        Contact &amp; Departures
       </p>
-      <p style={{ ...modalText, marginBottom: 24, opacity: 0.8 }}>
-        Before you depart, perhaps download the adventurer&apos;s scroll, send a raven, or visit the guild...
+      <p style={{ ...bodyText, marginBottom: 20 }}>
+        Before you leave the realm, download my 1-page resume, inspect GitHub, or send a direct message.
       </p>
 
-      <div style={{ display: "flex", flexDirection: "column" as const, gap: 10, alignItems: "center" }}>
+      <div style={{ display: "flex", flexDirection: "column", gap: 10, alignItems: "center" }}>
         <a
           href={resumeHref}
           download={personalInfo.resumePdf}
-          className="exit-action-link"
+          className="exit-action-link exit-primary-link"
           style={{
-            display: "flex",
+            display: "inline-flex",
             alignItems: "center",
+            justifyContent: "center",
             gap: 10,
-            padding: "10px 20px",
-            background: "hsla(150, 35%, 14%, 0.5)",
-            border: "1px solid hsla(150, 45%, 42%, 0.65)",
-            color: "hsl(150, 55%, 65%)",
+            padding: "10px 22px",
+            minHeight: 44,
+            background: "hsl(38, 85%, 55%)",
+            border: "1px solid hsl(38, 92%, 68%)",
+            color: "hsl(255, 20%, 8%)",
             textDecoration: "none",
-            fontFamily: "'Press Start 2P', cursive",
-            fontSize: 8,
-            boxShadow: "2px 2px 0 rgba(0,0,0,0.3)",
-            width: "fit-content",
+            fontFamily: "'IBM Plex Sans', sans-serif",
+            fontSize: 14,
+            fontWeight: 700,
+            borderRadius: 2,
           }}
         >
-          <span aria-hidden="true" style={{ fontSize: 18 }}>📜</span>
+          <span aria-hidden="true">📜</span>
           Download Resume (PDF)
         </a>
 
-        <a
-          href={personalInfo.github}
-          target="_blank"
-          rel="noreferrer"
-          className="exit-action-link"
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: 10,
-            padding: "10px 20px",
-            background: "hsla(250, 15%, 15%, 0.6)",
-            border: "1px solid hsl(250, 15%, 24%)",
-            color: "hsl(40, 25%, 85%)",
-            textDecoration: "none",
-            fontFamily: "'Press Start 2P', cursive",
-            fontSize: 8,
-            boxShadow: "2px 2px 0 rgba(0,0,0,0.3)",
-            width: "fit-content",
-          }}
-        >
-          <span aria-hidden="true" style={{ fontSize: 18 }}>🐦</span>
-          Scribe&apos;s Guild (GitHub)
-        </a>
+        <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: 10 }}>
+          <a
+            href={personalInfo.github}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="exit-action-link"
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 8,
+              padding: "10px 18px",
+              minHeight: 44,
+              background: "hsla(252, 16%, 15%, 0.85)",
+              border: "1px solid hsl(250, 16%, 30%)",
+              color: "hsl(40, 25%, 92%)",
+              textDecoration: "none",
+              fontFamily: "'IBM Plex Sans', sans-serif",
+              fontSize: 13.5,
+              fontWeight: 600,
+              borderRadius: 2,
+            }}
+          >
+            <span aria-hidden="true">🐦</span>
+            Scribe&apos;s Guild (GitHub ↗)
+          </a>
 
-        <a
-          href={personalInfo.linkedin}
-          target="_blank"
-          rel="noreferrer"
-          className="exit-action-link"
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: 10,
-            padding: "10px 20px",
-            background: "hsla(250, 15%, 15%, 0.6)",
-            border: "1px solid hsl(250, 15%, 24%)",
-            color: "hsl(40, 25%, 85%)",
-            textDecoration: "none",
-            fontFamily: "'Press Start 2P', cursive",
-            fontSize: 8,
-            boxShadow: "2px 2px 0 rgba(0,0,0,0.3)",
-            width: "fit-content",
-          }}
-        >
-          <span aria-hidden="true" style={{ fontSize: 18 }}>📯</span>
-          Herald&apos;s Network (LinkedIn)
-        </a>
+          <a
+            href={personalInfo.linkedin}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="exit-action-link"
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 8,
+              padding: "10px 18px",
+              minHeight: 44,
+              background: "hsla(252, 16%, 15%, 0.85)",
+              border: "1px solid hsl(250, 16%, 30%)",
+              color: "hsl(40, 25%, 92%)",
+              textDecoration: "none",
+              fontFamily: "'IBM Plex Sans', sans-serif",
+              fontSize: 13.5,
+              fontWeight: 600,
+              borderRadius: 2,
+            }}
+          >
+            <span aria-hidden="true">📯</span>
+            Herald&apos;s Network (LinkedIn ↗)
+          </a>
+        </div>
 
         <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", alignItems: "center", gap: 8 }}>
           <a
             href={`mailto:${personalInfo.email}`}
             className="exit-action-link"
             style={{
-              display: "flex",
+              display: "inline-flex",
               alignItems: "center",
-              gap: 10,
-              padding: "10px 20px",
-              background: "hsla(250, 15%, 15%, 0.6)",
-              border: "1px solid hsl(250, 15%, 24%)",
-              color: "hsl(40, 25%, 85%)",
+              gap: 8,
+              padding: "10px 18px",
+              minHeight: 44,
+              background: "hsla(252, 16%, 15%, 0.85)",
+              border: "1px solid hsl(250, 16%, 30%)",
+              color: "hsl(40, 25%, 92%)",
               textDecoration: "none",
-              fontFamily: "'Press Start 2P', cursive",
-              fontSize: 8,
-              boxShadow: "2px 2px 0 rgba(0,0,0,0.3)",
-              width: "fit-content",
+              fontFamily: "'IBM Plex Sans', sans-serif",
+              fontSize: 13.5,
+              fontWeight: 600,
+              borderRadius: 2,
             }}
           >
-            <span aria-hidden="true" style={{ fontSize: 18 }}>🕊️</span>
+            <span aria-hidden="true">🕊️</span>
             Send a Raven (Email)
           </a>
 
@@ -158,28 +168,43 @@ const ExitModal = () => {
               className="exit-action-link"
               style={{
                 padding: "10px 14px",
-                minHeight: 38,
-                background: "hsla(250, 15%, 15%, 0.6)",
+                minHeight: 44,
+                background: "hsla(252, 16%, 15%, 0.85)",
                 border:
                   copyState === "copied"
-                    ? "1px solid hsl(150, 55%, 50%)"
-                    : "1px solid hsl(250, 15%, 24%)",
+                    ? "1px solid hsl(150, 58%, 52%)"
+                    : copyState === "failed"
+                    ? "1px solid hsl(0, 68%, 58%)"
+                    : "1px solid hsl(250, 16%, 30%)",
                 color:
-                  copyState === "copied" ? "hsl(150, 60%, 65%)" : "hsl(38, 85%, 60%)",
+                  copyState === "copied"
+                    ? "hsl(150, 62%, 68%)"
+                    : copyState === "failed"
+                    ? "hsl(0, 78%, 74%)"
+                    : "hsl(38, 88%, 64%)",
                 fontFamily: "'JetBrains Mono', monospace",
-                fontSize: 11,
+                fontSize: 12,
+                fontWeight: 600,
+                borderRadius: 2,
                 cursor: "pointer",
               }}
             >
-              {copyState === "copied" ? "✓ Copied" : "⧉ Copy"}
+              {copyState === "copied"
+                ? "✓ Copied"
+                : copyState === "failed"
+                ? "✕ Copy failed"
+                : "⧉ Copy Email"}
             </button>
             <span
               role="status"
               aria-live="polite"
               style={{
                 fontFamily: "'JetBrains Mono', monospace",
-                fontSize: 11,
-                color: "hsl(150, 60%, 62%)",
+                fontSize: 12,
+                color:
+                  copyState === "failed"
+                    ? "hsl(0, 78%, 74%)"
+                    : "hsl(150, 62%, 68%)",
                 opacity: copyMsg ? 1 : 0,
                 width: copyMsg ? "auto" : 0,
                 overflow: "hidden",
@@ -189,28 +214,39 @@ const ExitModal = () => {
             </span>
           </span>
         </div>
+
+        <p
+          style={{
+            fontFamily: "'JetBrains Mono', monospace",
+            fontSize: 12.5,
+            color: "hsl(40, 22%, 84%)",
+            marginTop: 6,
+            wordBreak: "break-all",
+          }}
+        >
+          {personalInfo.email} · {personalInfo.phone}
+        </p>
       </div>
 
-      <p style={{ ...modalText, fontSize: 11, opacity: 0.4, marginTop: 24 }}>
-        © 2026 Shealtiel John Paul A. Masangkay · All rights reserved
+      <p style={{ fontFamily: "'IBM Plex Sans', sans-serif", fontSize: 12.5, color: "hsl(250, 14%, 72%)", marginTop: 22 }}>
+        © 2026 {personalInfo.name} · All rights reserved
       </p>
 
       <style>{`
         .exit-action-link {
           transition: border-color 0.15s ease, transform 0.12s ease, background 0.15s ease;
         }
-        .exit-action-link:hover,
-        .exit-action-link:focus-visible {
+        .exit-action-link:not(.exit-primary-link):hover,
+        .exit-action-link:not(.exit-primary-link):focus-visible {
           border-color: hsl(38, 85%, 55%) !important;
-          background: hsla(250, 15%, 18%, 0.78) !important;
-          transform: translate(-1px, -1px);
+          background: hsla(252, 18%, 20%, 0.92) !important;
+          transform: translateY(-1px);
+        }
+        .exit-primary-link:hover {
+          background: hsl(38, 92%, 62%) !important;
         }
         .exit-action-link:active {
           transform: scale(0.98);
-        }
-        .exit-action-link:focus-visible {
-          outline: 2px solid hsl(38, 85%, 55%);
-          outline-offset: 2px;
         }
       `}</style>
     </div>

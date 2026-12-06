@@ -1,20 +1,29 @@
 import { useMemo, useState } from "react";
 import { projects, repos } from "@/data/portfolio-data";
 
-const modalText: React.CSSProperties = {
-  fontFamily: "'MedievalSharp', serif",
-  color: "hsl(40, 25%, 78%)",
+const bodyText: React.CSSProperties = {
+  fontFamily: "'IBM Plex Sans', sans-serif",
+  color: "hsl(40, 22%, 88%)",
   fontSize: 14,
-  lineHeight: 1.7,
+  lineHeight: 1.6,
+};
+
+const flavorQuote: React.CSSProperties = {
+  fontFamily: "'MedievalSharp', serif",
+  fontStyle: "italic",
+  color: "hsl(40, 22%, 82%)",
+  fontSize: 15,
+  lineHeight: 1.55,
 };
 
 const sectionHeadingStyle: React.CSSProperties = {
-  fontFamily: "'Press Start 2P', cursive",
-  fontSize: 8,
-  color: "hsl(150, 45%, 52%)",
-  letterSpacing: "0.14em",
+  fontFamily: "'JetBrains Mono', monospace",
+  fontSize: 12,
+  fontWeight: 700,
+  color: "hsl(150, 60%, 66%)",
+  letterSpacing: "0.08em",
   marginBottom: 10,
-  textTransform: "uppercase" as const,
+  textTransform: "uppercase",
 };
 
 const QuestBoardModal = () => {
@@ -38,28 +47,28 @@ const QuestBoardModal = () => {
 
   return (
     <div>
-      <p style={{ ...modalText, fontStyle: "italic", marginBottom: 18, opacity: 0.85 }}>
-        &ldquo;Featured commissions and scrolls of ancient code. Choose your quest wisely...&rdquo;
+      <p style={{ ...flavorQuote, marginBottom: 18 }}>
+        &ldquo;Featured commissions and scrolls of shipped code. Choose your quest wisely...&rdquo;
       </p>
 
-      {/* Featured Quests (from portfolio-data projects) */}
-      <p style={sectionHeadingStyle}>⚔️ Featured Quests</p>
+      {/* Featured Quests */}
+      <p style={sectionHeadingStyle}>⚔️ Featured Projects</p>
       <div
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))",
-          gap: 10,
-          marginBottom: 22,
+          gridTemplateColumns: "repeat(auto-fit, minmax(250px, 1fr))",
+          gap: 12,
+          marginBottom: 24,
         }}
       >
         {projects.map((project) => (
           <div
             key={project.title}
             style={{
-              background: "hsla(38, 35%, 14%, 0.42)",
-              border: "1px solid hsla(38, 85%, 55%, 0.45)",
-              padding: "12px 14px",
-              boxShadow: "2px 2px 0 rgba(0,0,0,0.35)",
+              background: "hsla(38, 30%, 13%, 0.45)",
+              border: "1px solid hsla(38, 85%, 55%, 0.48)",
+              padding: "14px 16px",
+              borderRadius: 2,
               display: "flex",
               flexDirection: "column",
               justifyContent: "space-between",
@@ -69,11 +78,12 @@ const QuestBoardModal = () => {
             <div>
               <p
                 style={{
-                  fontFamily: "'Press Start 2P', cursive",
-                  fontSize: 8,
-                  color: "hsl(38, 85%, 60%)",
+                  fontFamily: "'IBM Plex Sans', sans-serif",
+                  fontSize: 15.5,
+                  fontWeight: 700,
+                  color: "hsl(38, 88%, 64%)",
                   marginBottom: 4,
-                  lineHeight: 1.6,
+                  lineHeight: 1.35,
                 }}
               >
                 {project.title}
@@ -81,27 +91,27 @@ const QuestBoardModal = () => {
               <p
                 style={{
                   fontFamily: "'JetBrains Mono', monospace",
-                  fontSize: 10,
-                  color: "hsl(150, 50%, 55%)",
-                  marginBottom: 6,
+                  fontSize: 11.5,
+                  color: "hsl(150, 60%, 66%)",
+                  marginBottom: 8,
                 }}
               >
                 {project.tech} · {project.period}
               </p>
-              <p style={{ ...modalText, fontSize: 12.5, lineHeight: 1.55, marginBottom: 6 }}>
+              <p style={{ ...bodyText, fontSize: 13.5, marginBottom: 8 }}>
                 {project.description}
               </p>
               {project.highlights && project.highlights.length > 0 && (
                 <ul
                   style={{
                     margin: 0,
-                    paddingLeft: 16,
-                    fontFamily: "'Space Grotesk', sans-serif",
-                    fontSize: 11.5,
+                    paddingLeft: 18,
+                    fontFamily: "'IBM Plex Sans', sans-serif",
+                    fontSize: 13,
                     lineHeight: 1.5,
-                    color: "hsl(40, 15%, 76%)",
+                    color: "hsl(40, 18%, 82%)",
                     display: "grid",
-                    gap: 3,
+                    gap: 4,
                   }}
                 >
                   {project.highlights.map((h) => (
@@ -110,19 +120,19 @@ const QuestBoardModal = () => {
                 </ul>
               )}
             </div>
-            <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
+            <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 12 }}>
               {project.href && (
                 <a
                   href={project.href}
                   target="_blank"
-                  rel="noreferrer"
+                  rel="noopener noreferrer"
                   className="qb-link"
                   style={{
                     fontFamily: "'JetBrains Mono', monospace",
-                    fontSize: 10.5,
-                    color: "hsl(38, 85%, 62%)",
-                    textDecoration: "none",
-                    borderBottom: "1px solid hsla(38, 85%, 62%, 0.4)",
+                    fontSize: 12,
+                    color: "hsl(38, 88%, 66%)",
+                    textDecoration: "underline",
+                    textUnderlineOffset: 3,
                   }}
                 >
                   View Repository ↗
@@ -132,14 +142,14 @@ const QuestBoardModal = () => {
                 <a
                   href={project.liveUrl}
                   target="_blank"
-                  rel="noreferrer"
+                  rel="noopener noreferrer"
                   className="qb-link"
                   style={{
                     fontFamily: "'JetBrains Mono', monospace",
-                    fontSize: 10.5,
-                    color: "hsl(150, 55%, 62%)",
-                    textDecoration: "none",
-                    borderBottom: "1px solid hsla(150, 55%, 62%, 0.4)",
+                    fontSize: 12,
+                    color: "hsl(150, 62%, 68%)",
+                    textDecoration: "underline",
+                    textUnderlineOffset: 3,
                   }}
                 >
                   Live Demo ↗
@@ -149,8 +159,8 @@ const QuestBoardModal = () => {
                 <span
                   style={{
                     fontFamily: "'JetBrains Mono', monospace",
-                    fontSize: 10,
-                    color: "hsl(150, 50%, 60%)",
+                    fontSize: 11.5,
+                    color: "hsl(150, 60%, 68%)",
                   }}
                 >
                   {project.badge}
@@ -168,8 +178,8 @@ const QuestBoardModal = () => {
           flexWrap: "wrap",
           alignItems: "center",
           justifyContent: "space-between",
-          gap: 8,
-          marginBottom: 10,
+          gap: 10,
+          marginBottom: 12,
         }}
       >
         <p style={{ ...sectionHeadingStyle, marginBottom: 0 }}>
@@ -178,7 +188,7 @@ const QuestBoardModal = () => {
         <div
           role="group"
           aria-label="Filter guild commissions by technology"
-          style={{ display: "flex", flexWrap: "wrap", gap: 4 }}
+          style={{ display: "flex", flexWrap: "wrap", gap: 6 }}
         >
           {repoTags.map((tag) => {
             const active = selectedTag === tag;
@@ -191,16 +201,17 @@ const QuestBoardModal = () => {
                 className="qb-filter-btn"
                 style={{
                   fontFamily: "'JetBrains Mono', monospace",
-                  fontSize: 10,
-                  padding: "3px 7px",
-                  minHeight: 24,
+                  fontSize: 11.5,
+                  padding: "6px 10px",
+                  minHeight: 34,
+                  borderRadius: 2,
                   cursor: "pointer",
-                  background: active ? "hsl(38, 85%, 55%)" : "hsla(250, 15%, 16%, 0.75)",
-                  color: active ? "hsl(255, 20%, 8%)" : "hsl(40, 20%, 80%)",
+                  background: active ? "hsl(38, 85%, 55%)" : "hsla(250, 15%, 16%, 0.85)",
+                  color: active ? "hsl(255, 20%, 8%)" : "hsl(40, 22%, 88%)",
                   border: active
-                    ? "1px solid hsl(38, 90%, 65%)"
-                    : "1px solid hsl(250, 15%, 26%)",
-                  fontWeight: active ? 700 : 400,
+                    ? "1px solid hsl(38, 92%, 68%)"
+                    : "1px solid hsl(250, 16%, 30%)",
+                  fontWeight: active ? 700 : 500,
                 }}
               >
                 {tag}
@@ -222,42 +233,43 @@ const QuestBoardModal = () => {
             key={repo.title}
             href={repo.href}
             target="_blank"
-            rel="noreferrer"
+            rel="noopener noreferrer"
             className="qb-repo-card"
             style={{
               display: "block",
-              background: "hsla(250, 15%, 15%, 0.6)",
-              border: "1px solid hsl(250, 15%, 24%)",
+              background: "hsla(252, 16%, 14%, 0.85)",
+              border: "1px solid hsl(250, 16%, 26%)",
               padding: "12px 14px",
+              borderRadius: 2,
               textDecoration: "none",
-              boxShadow: "2px 2px 0 rgba(0,0,0,0.3)",
             }}
           >
             <p
               style={{
-                fontFamily: "'Press Start 2P', cursive",
-                fontSize: 8,
-                color: "hsl(40, 25%, 88%)",
-                marginBottom: 6,
-                lineHeight: 1.6,
+                fontFamily: "'IBM Plex Sans', sans-serif",
+                fontSize: 14.5,
+                fontWeight: 700,
+                color: "hsl(40, 26%, 92%)",
+                marginBottom: 4,
+                lineHeight: 1.4,
               }}
             >
               📜 {repo.title} ↗
             </p>
-            <p style={{ ...modalText, fontSize: 12, opacity: 0.78, marginBottom: 8, lineHeight: 1.5 }}>
+            <p style={{ ...bodyText, fontSize: 13, color: "hsl(250, 14%, 76%)", marginBottom: 8 }}>
               {repo.desc}
             </p>
-            <div style={{ display: "flex", gap: 4, flexWrap: "wrap" as const }}>
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
               {repo.tags.map((tag) => (
                 <span
                   key={tag}
                   style={{
                     fontFamily: "'JetBrains Mono', monospace",
-                    fontSize: 9,
-                    padding: "2px 6px",
-                    background: "hsla(250, 15%, 20%, 0.8)",
-                    color: "hsl(270, 50%, 68%)",
-                    border: "1px solid hsl(250, 15%, 28%)",
+                    fontSize: 11,
+                    padding: "2px 7px",
+                    background: "hsla(250, 18%, 20%, 0.9)",
+                    color: "hsl(268, 72%, 80%)",
+                    border: "1px solid hsl(250, 16%, 32%)",
                   }}
                 >
                   {tag}
@@ -271,13 +283,13 @@ const QuestBoardModal = () => {
       <style>{`
         .qb-repo-card,
         .qb-filter-btn {
-          transition: border-color 0.15s ease, transform 0.12s ease, box-shadow 0.15s ease, background 0.15s ease;
+          transition: border-color 0.15s ease, transform 0.12s ease, background 0.15s ease;
         }
         .qb-repo-card:hover,
         .qb-repo-card:focus-visible {
           border-color: hsl(38, 85%, 55%) !important;
-          transform: translate(-1px, -1px);
-          box-shadow: 3px 3px 0 rgba(0,0,0,0.4), 0 0 10px hsla(38, 85%, 55%, 0.15) !important;
+          background: hsla(252, 18%, 17%, 0.95) !important;
+          transform: translateY(-1px);
         }
         .qb-repo-card:active,
         .qb-filter-btn:active {
@@ -285,12 +297,6 @@ const QuestBoardModal = () => {
         }
         .qb-filter-btn:hover {
           border-color: hsl(38, 85%, 55%) !important;
-        }
-        .qb-repo-card:focus-visible,
-        .qb-filter-btn:focus-visible,
-        .qb-link:focus-visible {
-          outline: 2px solid hsl(38, 85%, 55%);
-          outline-offset: 2px;
         }
       `}</style>
     </div>

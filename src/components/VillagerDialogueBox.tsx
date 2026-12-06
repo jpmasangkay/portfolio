@@ -15,51 +15,144 @@ const VillagerDialogueBox = ({
   onClose,
 }: VillagerDialogueBoxProps) => {
   const speakerId = useId();
+  const dialogRef = useRef<HTMLDialogElement>(null);
   const nextBtnRef = useRef<HTMLButtonElement>(null);
+  const closeBtnRef = useRef<HTMLButtonElement>(null);
+  const onNextRef = useRef(onNext);
+  const onCloseRef = useRef(onClose);
+
+  useEffect(() => {
+    onNextRef.current = onNext;
+    onCloseRef.current = onClose;
+  }, [onNext, onClose]);
 
   useEffect(() => {
     const prevFocus = document.activeElement as HTMLElement | null;
+    const dialog = dialogRef.current;
+
+    if (dialog) {
+      if (typeof dialog.showModal === "function" && !dialog.open) {
+        dialog.showModal();
+      } else {
+        dialog.setAttribute("open", "");
+      }
+    }
     nextBtnRef.current?.focus();
+
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.preventDefault();
-        onClose();
-      } else if (e.key.toLowerCase() === "e" || e.key === " " || e.key === "Enter") {
+        onCloseRef.current();
+        return;
+      }
+
+      const key = e.key.toLowerCase();
+      if (key === "e") {
         if (!e.repeat) {
           e.preventDefault();
-          onNext();
+          onNextRef.current();
         }
+        return;
+      }
+
+      if ((e.key === " " || e.key === "Enter") && !e.repeat) {
+        // Let focused buttons (especially Close) execute their own native activation
+        if (document.activeElement === closeBtnRef.current || document.activeElement === nextBtnRef.current) {
+          return;
+        }
+        e.preventDefault();
+        onNextRef.current();
       }
     };
+
     window.addEventListener("keydown", onKey);
     return () => {
       window.removeEventListener("keydown", onKey);
+      if (dialog?.open && typeof dialog.close === "function") {
+        dialog.returnValue = "";
+        dialog.close();
+      }
       if (prevFocus && typeof prevFocus.focus === "function" && prevFocus.isConnected) {
         prevFocus.focus();
       }
     };
-  }, [onNext, onClose]);
+  }, []);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+
+    let pressedOutside = false;
+    const isOutside = (e: PointerEvent) => {
+      const r = dialog.getBoundingClientRect();
+      return (
+        e.clientX < r.left ||
+        e.clientX > r.right ||
+        e.clientY < r.top ||
+        e.clientY > r.bottom
+      );
+    };
+    const onPointerDown = (e: PointerEvent) => {
+      if (!("closedBy" in HTMLDialogElement.prototype) && e.target === dialog) {
+        pressedOutside = isOutside(e);
+      } else {
+        pressedOutside = false;
+      }
+    };
+    const onPointerUp = (e: PointerEvent) => {
+      if (
+        !("closedBy" in HTMLDialogElement.prototype) &&
+        e.target === dialog &&
+        pressedOutside &&
+        isOutside(e)
+      ) {
+        onCloseRef.current();
+      }
+      pressedOutside = false;
+    };
+    const onNativeClose = () => {
+      dialog.returnValue = "";
+    };
+
+    dialog.addEventListener("close", onNativeClose);
+    dialog.addEventListener("pointerdown", onPointerDown);
+    dialog.addEventListener("pointerup", onPointerUp);
+    return () => {
+      dialog.removeEventListener("close", onNativeClose);
+      dialog.removeEventListener("pointerdown", onPointerDown);
+      dialog.removeEventListener("pointerup", onPointerUp);
+    };
+  }, []);
 
   const currentLine = villager.lines[lineIndex % villager.lines.length];
 
   return (
-    <div
+    <dialog
+      ref={dialogRef}
       id="villager-dialogue-box"
-      role="dialog"
       aria-modal="true"
       aria-labelledby={speakerId}
+      {...({ closedby: "any" } as Record<string, string>)}
+      onCancel={(e) => {
+        e.preventDefault();
+        onClose();
+      }}
       style={{
         position: "fixed",
         left: "50%",
-        bottom: "clamp(150px, 22vh, 185px)",
+        top: "auto",
+        bottom: "clamp(132px, 20vh, 180px)",
         transform: "translateX(-50%)",
+        margin: 0,
         width: "min(92vw, 540px)",
-        zIndex: 35,
-        background: "hsla(255, 22%, 8%, 0.96)",
+        maxWidth: "none",
+        background: "hsla(255, 22%, 8%, 0.97)",
         border: "2px solid hsl(38, 85%, 55%)",
-        boxShadow: "0 10px 32px rgba(0,0,0,0.72)",
-        padding: "14px 16px",
-        pointerEvents: "auto",
+        borderRadius: 2,
+        boxShadow: "0 14px 36px rgba(0, 0, 0, 0.78)",
+        padding: "16px 18px",
+        color: "hsl(40, 26%, 92%)",
+        overflow: "visible",
       }}
     >
       <div
@@ -68,28 +161,38 @@ const VillagerDialogueBox = ({
           alignItems: "center",
           justifyContent: "space-between",
           gap: 10,
-          marginBottom: 8,
+          marginBottom: 10,
         }}
       >
         <p
           id={speakerId}
           style={{
-            fontFamily: "'Press Start 2P', cursive",
-            fontSize: "9px",
-            color: "hsl(38, 85%, 58%)",
-            lineHeight: 1.5,
+            fontFamily: "'IBM Plex Sans', sans-serif",
+            fontSize: 15,
+            fontWeight: 700,
+            color: "hsl(38, 88%, 62%)",
+            lineHeight: 1.4,
+            margin: 0,
           }}
         >
           {villager.emoji} {villager.name}{" "}
-          <span style={{ color: "hsl(150, 45%, 55%)", fontSize: "8px" }}>
+          <span
+            style={{
+              fontFamily: "'JetBrains Mono', monospace",
+              color: "hsl(150, 62%, 68%)",
+              fontSize: 12,
+              fontWeight: 500,
+            }}
+          >
             — {villager.role}
           </span>
         </p>
         <span
           style={{
             fontFamily: "'JetBrains Mono', monospace",
-            fontSize: 11,
-            color: "hsl(250, 10%, 60%)",
+            fontSize: 12,
+            color: "hsl(250, 14%, 74%)",
+            fontVariantNumeric: "tabular-nums",
           }}
         >
           {(lineIndex % villager.lines.length) + 1}/{villager.lines.length}
@@ -98,11 +201,11 @@ const VillagerDialogueBox = ({
 
       <p
         style={{
-          fontFamily: "'Space Grotesk', sans-serif",
-          fontSize: 14.5,
-          lineHeight: 1.55,
-          color: "hsl(40, 25%, 90%)",
-          marginBottom: 12,
+          fontFamily: "'IBM Plex Sans', sans-serif",
+          fontSize: 15,
+          lineHeight: 1.6,
+          color: "hsl(40, 25%, 92%)",
+          marginBottom: 14,
         }}
       >
         &ldquo;{currentLine}&rdquo;
@@ -114,36 +217,41 @@ const VillagerDialogueBox = ({
           type="button"
           onClick={onNext}
           style={{
-            fontFamily: "'Press Start 2P', cursive",
-            fontSize: "8px",
+            fontFamily: "'JetBrains Mono', monospace",
+            fontSize: 12.5,
+            fontWeight: 700,
             color: "hsl(255, 20%, 8%)",
             background: "hsl(38, 85%, 55%)",
-            border: "1px solid hsl(38, 90%, 65%)",
-            padding: "8px 12px",
-            minHeight: 36,
+            border: "1px solid hsl(38, 92%, 68%)",
+            padding: "8px 16px",
+            minHeight: 44,
+            borderRadius: 2,
             cursor: "pointer",
           }}
         >
           {lineIndex + 1 < villager.lines.length ? "Next →" : "Done ✓"}
         </button>
         <button
+          ref={closeBtnRef}
           type="button"
           onClick={onClose}
           style={{
-            fontFamily: "'Press Start 2P', cursive",
-            fontSize: "8px",
-            color: "hsl(40, 20%, 80%)",
+            fontFamily: "'JetBrains Mono', monospace",
+            fontSize: 12.5,
+            fontWeight: 600,
+            color: "hsl(40, 25%, 90%)",
             background: "hsl(252, 16%, 16%)",
-            border: "1px solid hsl(250, 15%, 28%)",
-            padding: "8px 12px",
-            minHeight: 36,
+            border: "1px solid hsl(250, 16%, 34%)",
+            padding: "8px 16px",
+            minHeight: 44,
+            borderRadius: 2,
             cursor: "pointer",
           }}
         >
           Close
         </button>
       </div>
-    </div>
+    </dialog>
   );
 };
 

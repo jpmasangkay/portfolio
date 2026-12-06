@@ -1,17 +1,25 @@
 import { certificates, personalInfo } from "@/data/portfolio-data";
 
-const modalText: React.CSSProperties = {
-  fontFamily: "'MedievalSharp', serif",
-  color: "hsl(40, 25%, 78%)",
+const bodyText: React.CSSProperties = {
+  fontFamily: "'IBM Plex Sans', sans-serif",
+  color: "hsl(40, 22%, 88%)",
   fontSize: 14,
-  lineHeight: 1.7,
+  lineHeight: 1.6,
+};
+
+const flavorQuote: React.CSSProperties = {
+  fontFamily: "'MedievalSharp', serif",
+  fontStyle: "italic",
+  color: "hsl(40, 22%, 82%)",
+  fontSize: 15,
+  lineHeight: 1.55,
 };
 
 const NoticeBoardModal = () => {
   return (
     <div>
-      <p style={{ ...modalText, fontStyle: "italic", marginBottom: 20, opacity: 0.85 }}>
-        &ldquo;Proof of the trials overcome and knowledge earned along the journey...&rdquo;
+      <p style={{ ...flavorQuote, marginBottom: 18 }}>
+        &ldquo;Proof of trials completed and credentials earned along the journey...&rdquo;
       </p>
 
       <div style={{ display: "grid", gap: 10, marginBottom: 18 }}>
@@ -20,39 +28,48 @@ const NoticeBoardModal = () => {
             key={cert.name}
             href={cert.url}
             target="_blank"
-            rel="noreferrer"
+            rel="noopener noreferrer"
             className="nb-cert-card"
             style={{
-              background: "hsla(250, 15%, 15%, 0.6)",
-              border: "1px solid hsl(250, 15%, 24%)",
+              background: "hsla(252, 16%, 14%, 0.85)",
+              border: "1px solid hsl(250, 16%, 26%)",
               padding: "14px 16px",
+              borderRadius: 2,
               display: "flex",
               alignItems: "center",
               justifyContent: "space-between",
-              gap: 14,
-              boxShadow: "2px 2px 0 rgba(0,0,0,0.3)",
+              flexWrap: "wrap",
+              gap: 12,
               textDecoration: "none",
             }}
           >
-            <div style={{ display: "flex", alignItems: "flex-start", gap: 14 }}>
-              <span aria-hidden="true" style={{ fontSize: 28, lineHeight: 1 }}>🏆</span>
+            <div style={{ display: "flex", alignItems: "flex-start", gap: 12, minWidth: 0, flex: "1 1 260px" }}>
+              <span aria-hidden="true" style={{ fontSize: 26, lineHeight: 1 }}>🏆</span>
               <div>
                 <p
                   style={{
-                    fontFamily: "'Press Start 2P', cursive",
-                    fontSize: 8,
-                    color: "hsl(38, 85%, 55%)",
-                    marginBottom: 4,
-                    lineHeight: 1.6,
+                    fontFamily: "'IBM Plex Sans', sans-serif",
+                    fontSize: 15,
+                    fontWeight: 700,
+                    color: "hsl(38, 88%, 64%)",
+                    marginBottom: 2,
+                    lineHeight: 1.4,
                   }}
                 >
                   {cert.name}
                 </p>
-                <p style={{ ...modalText, fontSize: 12, opacity: 0.72, marginBottom: cert.summary ? 4 : 0 }}>
+                <p
+                  style={{
+                    fontFamily: "'JetBrains Mono', monospace",
+                    fontSize: 12,
+                    color: "hsl(250, 14%, 76%)",
+                    marginBottom: cert.summary ? 6 : 0,
+                  }}
+                >
                   {cert.issuer} · {cert.year}
                 </p>
                 {cert.summary && (
-                  <p style={{ ...modalText, fontSize: 12, opacity: 0.82, lineHeight: 1.45 }}>
+                  <p style={{ ...bodyText, fontSize: 13.5, color: "hsl(40, 18%, 84%)" }}>
                     {cert.summary}
                   </p>
                 )}
@@ -61,8 +78,9 @@ const NoticeBoardModal = () => {
             <span
               style={{
                 fontFamily: "'JetBrains Mono', monospace",
-                fontSize: 11,
-                color: "hsl(150, 50%, 58%)",
+                fontSize: 12,
+                fontWeight: 600,
+                color: "hsl(150, 62%, 68%)",
                 whiteSpace: "nowrap",
                 flexShrink: 0,
               }}
@@ -74,17 +92,17 @@ const NoticeBoardModal = () => {
       </div>
 
       <a
-        href={personalInfo.linkedin}
+        href={`${personalInfo.linkedin}/details/certifications/`}
         target="_blank"
-        rel="noreferrer"
+        rel="noopener noreferrer"
         className="nb-linkedin-link"
         style={{
           display: "inline-block",
           fontFamily: "'JetBrains Mono', monospace",
-          fontSize: 11.5,
-          color: "hsl(38, 85%, 60%)",
-          textDecoration: "none",
-          borderBottom: "1px solid hsla(38, 85%, 60%, 0.45)",
+          fontSize: 12.5,
+          color: "hsl(38, 88%, 64%)",
+          textDecoration: "underline",
+          textUnderlineOffset: 3,
         }}
       >
         View full Licenses &amp; Certifications on LinkedIn ↗
@@ -96,16 +114,11 @@ const NoticeBoardModal = () => {
         .nb-cert-card:hover,
         .nb-cert-card:focus-visible {
           border-color: hsl(38, 85%, 55%) !important;
-          background: hsla(250, 15%, 18%, 0.75) !important;
-          transform: translate(-1px, -1px);
+          background: hsla(252, 18%, 18%, 0.92) !important;
+          transform: translateY(-1px);
         }
         .nb-cert-card:active {
-          transform: scale(0.985);
-        }
-        .nb-cert-card:focus-visible,
-        .nb-linkedin-link:focus-visible {
-          outline: 2px solid hsl(38, 85%, 55%);
-          outline-offset: 2px;
+          transform: scale(0.99);
         }
       `}</style>
     </div>

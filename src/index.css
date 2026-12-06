@@ -4,26 +4,30 @@
 
 @layer base {
   :root {
+    color-scheme: dark;
+    accent-color: hsl(38, 85%, 55%);
     --background: 255 20% 7%;
-    --foreground: 40 25% 85%;
+    --foreground: 40 25% 88%;
     --card: 255 18% 12%;
-    --card-foreground: 40 25% 85%;
+    --card-foreground: 40 25% 88%;
     --popover: 255 18% 12%;
-    --popover-foreground: 40 25% 85%;
+    --popover-foreground: 40 25% 88%;
     --primary: 38 85% 55%;
     --primary-foreground: 255 20% 7%;
     --secondary: 250 15% 18%;
-    --secondary-foreground: 40 25% 85%;
+    --secondary-foreground: 40 25% 88%;
     --muted: 250 12% 16%;
-    --muted-foreground: 250 10% 50%;
+    --muted-foreground: 250 12% 68%;
     --accent: 150 40% 38%;
-    --accent-foreground: 40 25% 90%;
-    --destructive: 0 65% 50%;
-    --destructive-foreground: 40 25% 90%;
-    --border: 250 15% 20%;
-    --input: 250 15% 20%;
+    --accent-foreground: 40 25% 92%;
+    --destructive: 0 65% 55%;
+    --destructive-foreground: 40 25% 94%;
+    --border: 250 15% 22%;
+    --input: 250 15% 22%;
     --ring: 38 85% 55%;
     --radius: 0.25rem;
+    --scrollbar-thumb: hsl(250, 18%, 42%);
+    --scrollbar-track: hsl(255, 20%, 8%);
   }
 }
 
@@ -33,6 +37,12 @@
     margin: 0;
     padding: 0;
     box-sizing: border-box;
+    scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
   }
 
   html, body, #root {
@@ -56,38 +66,67 @@
 
   body {
     @apply bg-background text-foreground antialiased;
-    font-family: 'MedievalSharp', 'Space Grotesk', sans-serif;
+    font-family: 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
     /* Prevent pull-to-refresh and overscroll */
     overscroll-behavior: none;
-    /* Prevent text selection on touch */
-    -webkit-user-select: none;
-    user-select: none;
     /* Prevent zoom on double-tap */
     touch-action: manipulation;
+  }
+
+  /* Limit user-select: none strictly to game chrome, never portfolio content text */
+  #town-world,
+  #town-overlay,
+  #bgm-toggle {
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  .scroll-modal-content,
+  #quick-view-page,
+  #villager-dialogue-box {
+    -webkit-user-select: text;
+    user-select: text;
+  }
+
+  ::selection {
+    background: hsla(38, 85%, 55%, 0.34);
+    color: hsl(40, 30%, 96%);
   }
 
   h1, h2, h3, h4 {
     font-family: 'Press Start 2P', cursive;
   }
 
-  /* Canvas fills viewport */
+  /* Canvas fills viewport cleanly without overriding JS aspect sizing */
   canvas {
     display: block;
-    width: 100vw !important;
-    height: 100dvh !important;
+    width: 100%;
+    height: 100%;
     touch-action: none;
   }
 
-  /* Hide scrollbar on main body */
+  /* Accessible keyboard focus rings across all interactive primitives */
+  :where(a:any-link, button, input, select, textarea, [tabindex]):focus-visible {
+    outline: 2px solid hsl(38, 85%, 60%);
+    outline-offset: 2px;
+  }
+}
+
+/* Legacy scrollbar fallback strictly for engines without standard scrollbar-color */
+@supports not (scrollbar-color: auto) {
+  * {
+    scrollbar-width: auto;
+  }
   ::-webkit-scrollbar {
-    width: 6px;
+    width: 10px;
+    height: 10px;
   }
   ::-webkit-scrollbar-track {
-    background: hsl(255, 20%, 7%);
+    background: var(--scrollbar-track);
   }
   ::-webkit-scrollbar-thumb {
-    background: hsl(250, 15%, 25%);
-    border: 1px solid hsl(250, 15%, 30%);
+    background: var(--scrollbar-thumb);
+    border: 2px solid var(--scrollbar-track);
   }
   ::-webkit-scrollbar-thumb:hover {
     background: hsl(38, 85%, 55%);
@@ -103,6 +142,7 @@ dialog::backdrop {
   overflow: hidden;
   overscroll-behavior: contain;
   background: hsla(255, 22%, 4%, 0.84);
+  -webkit-backdrop-filter: blur(4px);
   backdrop-filter: blur(4px);
 }
 
@@ -115,29 +155,17 @@ dialog::backdrop {
   }
 }
 
-/* Small phones */
-@media (max-width: 480px) {
-  #bgm-toggle {
-    top: 8px !important;
-    left: 8px !important;
-    font-size: 6px !important;
-    padding: 5px 8px !important;
-  }
-}
-
-/* Touch devices — ensure no unintended gestures */
+/* Touch devices — ensure no unintended gestures & accessible target sizes */
 @media (pointer: coarse) {
   body {
     -webkit-touch-callout: none;
     -webkit-tap-highlight-color: transparent;
   }
 
-  /* Allow scrolling inside modals */
   .scroll-modal-content {
     -webkit-overflow-scrolling: touch;
   }
 
-  /* Thumbstick and mobile controls must override body touch-action */
   #mobile-thumbstick,
   #mobile-thumbstick * {
     touch-action: none !important;
@@ -146,9 +174,8 @@ dialog::backdrop {
     user-select: none !important;
   }
 
-  /* Prevent interaction prompt from overlapping thumbstick area */
   #interaction-prompt {
-    bottom: 185px !important;
+    bottom: 164px !important;
   }
 }
 
@@ -163,16 +190,72 @@ dialog::backdrop {
   .hide-mobile {
     display: none !important;
   }
+  #bgm-toggle:not(.bgm-in-quickview) {
+    top: 8px !important;
+    left: 8px !important;
+    min-height: 44px !important;
+    min-width: 44px !important;
+    padding: 8px 10px !important;
+  }
+}
+
+/* On narrow Quick View screens, hide muted audio dock so resume copy is never obscured */
+@media (max-width: 1199px) {
+  #bgm-toggle.bgm-in-quickview.bgm-muted {
+    display: none;
+  }
+}
+
+/* Targeted reduced motion — preserves color/border state feedback without jarring 0.01ms kills */
+@keyframes mediaThumbPulse {
+  0% { background-position: 100% 0; }
+  100% { background-position: -100% 0; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .media-thumb-skeleton {
+    animation: mediaThumbPulse 1.4s ease-in-out infinite;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
+  html {
+    scroll-behavior: auto;
+  }
+  #interaction-prompt,
+  .media-thumb-skeleton {
+    animation: none !important;
+  }
+  .qv-media-btn:hover img,
+  .guide-item-btn:hover,
+  .nb-cert-card:hover,
+  .qb-repo-card:hover,
+  .exit-action-link:hover {
+    transform: none !important;
   }
 }
+
+/* Print safety for Firefox & Chrome (prevents 100dvh overflow clipping past Page 1) */
+@media print {
+  html,
+  body,
+  #root,
+  .app-shell {
+    position: static !important;
+    width: auto !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    color: #111111 !important;
+  }
+  #town-world,
+  #town-world canvas,
+  #town-overlay,
+  #bgm-toggle,
+  #boot-splash {
+    display: none !important;
+  }
+}
+
 
