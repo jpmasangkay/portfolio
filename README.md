@@ -1,4 +1,4 @@
-# Shealtiel's Realm — Interactive 3D Voxel Portfolio
+# Interactive 3D Voxel Portfolio
 
 An interactive D&D-inspired 3D isometric voxel portfolio for **Shealtiel John Paul A. Masangkay**, built with React, TypeScript, and Three.js, alongside a keyboard-accessible recruiter **Quick View** mode.
 
